@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// Path to the fixed debug keystore, kept outside this public repository.
+// Without it the build still works, but uses this machine's own debug key,
+// and Android will refuse to install that APK over an earlier one.
+def keystorePath = providers.gradleProperty('rangerKeystore')
+        .orElse(providers.environmentVariable('RANGER_KEYSTORE')).getOrNull()
+
+android {
+    namespace 'app.rangerbt.probe'
+    compileSdk 27
+
+    defaultConfig {
+        applicationId 'app.rangerbt.probe'
+        minSdk 26
+        targetSdk 27
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    if (keystorePath) {
+        signingConfigs.debug {
+            storeFile file(keystorePath)
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    lint {
+        // Sideloaded onto one Android 8.1 head unit; Play Store target rules do not apply.
+        disable 'ExpiredTargetSdkVersion', 'OldTargetApi'
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+# This repository is public: signing keys, APKs and logs from the car must never be committed.
+*.keystore
+*.jks
+*.apk
+*.log
