@@ -1,6 +1,7 @@
 package app.rangerbt.player;
 
 import java.text.Normalizer;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -10,17 +11,46 @@ final class CoverMatcher {
 
     private static final Pattern FEAT_BRACKET =
             Pattern.compile("[(\\[]\\s*(feat|ft|featuring)\\b[^)\\]]*([)\\]]|$)");
+    /** What video titles carry and song titles do not. */
+    private static final Pattern VIDEO_BRACKET =
+            Pattern.compile("[(\\[]\\s*(official\\b[^)\\]]*|mv|m/v|lyrics?( video)?)\\s*([)\\]]|$)");
     private static final Pattern FEAT_TAIL = Pattern.compile("\\s(feat|ft|featuring)\\b.*$");
     private static final Pattern ARTIST_SPLIT = Pattern.compile("\\s*(,|&|;|/|\\sx\\s|\\sand\\s)\\s*");
     // Marks (\p{M}) are kept: Thai vowels and tone marks change the word.
     private static final Pattern NOISE = Pattern.compile("[^\\p{L}\\p{M}\\p{N}]+");
+    private static final Pattern INNER_MARK = Pattern.compile("[^\\p{L}\\p{M}\\p{N}]");
+    private static final Pattern EDGES = Pattern.compile("^" + NOISE + "|" + NOISE + "$");
 
     private CoverMatcher() {}
 
+    /**
+     * The search for a song. Any of the title's words may match, because a cut title ends in half a
+     * word; compare() then decides.
+     */
+    static String query(Song song) {
+        return "recording:(" + words(song.title) + ") AND artist:(" + words(song.artist) + ")";
+    }
+
+    /**
+     * Marks around a word go, marks inside it stay: the search knows "1-100" but not "1" and "100".
+     * plain() is lower case, which also keeps AND, OR and NOT from being read as commands.
+     */
+    private static String words(String s) {
+        StringBuilder out = new StringBuilder();
+        for (String word : plain(s).split("\\s+")) {
+            String w = EDGES.matcher(word).replaceAll("");
+            if (!w.isEmpty()) out.append(out.length() > 0 ? " " : "").append(INNER_MARK.matcher(w).replaceAll("\\\\$0"));
+        }
+        return out.toString();
+    }
+
     /** STARTS_ALIKE is only possible for a title the unit has cut: the rest of it is unknown. */
-    static int compare(Song song, String foundTitle, String foundArtist) {
+    static int compare(Song song, String foundTitle, List<String> foundArtists) {
         String t = key(song.title), f = key(foundTitle);
-        if (t.isEmpty() || f.isEmpty() || !sameArtist(song.artist, foundArtist)) return NO;
+        if (t.isEmpty() || f.isEmpty()) return NO;
+        boolean same = false;
+        for (String artist : foundArtists) same |= sameArtist(song.artist, artist);
+        if (!same) return NO;
         if (t.equals(f)) return SAME;
         return Song.isCut(song.title) && f.startsWith(t) ? STARTS_ALIKE : NO;
     }
@@ -48,8 +78,12 @@ final class CoverMatcher {
     }
 
     static String key(String s) {
-        String t = FEAT_BRACKET.matcher(fold(s)).replaceAll(" ");
-        t = FEAT_TAIL.matcher(t).replaceAll("");
-        return NOISE.matcher(t).replaceAll("");
+        return NOISE.matcher(plain(s)).replaceAll("");
+    }
+
+    /** Lower case, without the parts that differ between shops for the same song. */
+    private static String plain(String s) {
+        String t = VIDEO_BRACKET.matcher(FEAT_BRACKET.matcher(fold(s)).replaceAll(" ")).replaceAll(" ");
+        return FEAT_TAIL.matcher(t).replaceAll("");
     }
 }

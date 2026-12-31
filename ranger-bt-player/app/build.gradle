@@ -14,10 +14,11 @@ android {
         applicationId 'app.rangerbt.player'
         minSdk 26
         targetSdk 27
-        versionCode 1
-        versionName '1.0'
-        // Where covers are looked up. Empty: no lookups, only covers already saved on the unit.
-        buildConfigField 'String', 'COVER_SERVER', '""'
+        versionCode 2
+        versionName '1.1'
+        // Where songs are looked up, and where their covers come from.
+        buildConfigField 'String', 'SONG_SERVER', '"https://musicbrainz.org"'
+        buildConfigField 'String', 'COVER_SERVER', '"https://coverartarchive.org"'
     }
     buildFeatures { buildConfig true }
     compileOptions {
@@ -38,6 +39,7 @@ android {
             initWith debug
             applicationIdSuffix '.mock'
             versionNameSuffix '-mock'
+            buildConfigField 'String', 'SONG_SERVER', '"http://10.0.2.2:8099"'
             buildConfigField 'String', 'COVER_SERVER', '"http://10.0.2.2:8099"'
         }
     }

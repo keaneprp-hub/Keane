@@ -30,7 +30,8 @@ final class Covers {
     private static final String TAG = "RangerPlayer";
     private static final int MAX_SAVED = 500;
     private static final int SAMPLE = 48;
-    private static final long RETRY_MS = 60_000;
+    /** The wait before asking again doubles from the first to the second. MusicBrainz is often busy for a moment. */
+    private static final long FIRST_RETRY_MS = 2_000, LAST_RETRY_MS = 60_000;
 
     private final File folder;
     private final BiConsumer<Song, Cover> onCover;
@@ -43,11 +44,11 @@ final class Covers {
     private volatile Song wanted;
     /** Main thread only: the wanted song still lacks an answer because the net failed. */
     private boolean waiting;
+    private long retryDelay;
 
     Covers(Context context, BiConsumer<Song, Cover> onCover) {
         this.onCover = onCover;
         folder = new File(context.getFilesDir(), "covers");
-        if (BuildConfig.COVER_SERVER.isEmpty()) return;
         context.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(
                 new ConnectivityManager.NetworkCallback() {
                     @Override
@@ -59,14 +60,19 @@ final class Covers {
 
     void want(Song song) {
         wanted = song;
+        retryDelay = FIRST_RETRY_MS;
+        ask();
+    }
+
+    private void ask() {
         waiting = false;
         main.removeCallbacks(retry);
+        Song song = wanted;
         if (song.title != null) worker.execute(() -> look(song));
     }
 
     private void lookAgain() {
-        main.removeCallbacks(retry);
-        if (waiting) want(wanted);
+        if (waiting) ask();
     }
 
     private void look(Song song) {
@@ -78,9 +84,9 @@ final class Covers {
             deliver(song, saved);
             return;
         }
-        if (BuildConfig.COVER_SERVER.isEmpty() || missing.contains(name)) return;
+        if (missing.contains(name)) return;
         try {
-            CoverServer.Found found = CoverServer.find(BuildConfig.COVER_SERVER, song);
+            CoverServer.Found found = CoverServer.find(song);
             if (found == null) {
                 missing.add(name);
                 return;
@@ -93,7 +99,8 @@ final class Covers {
             main.post(() -> {
                 if (song != wanted) return;
                 waiting = true;
-                main.postDelayed(retry, RETRY_MS);
+                main.postDelayed(retry, retryDelay);
+                retryDelay = Math.min(LAST_RETRY_MS, retryDelay * 2);
             });
         }
     }

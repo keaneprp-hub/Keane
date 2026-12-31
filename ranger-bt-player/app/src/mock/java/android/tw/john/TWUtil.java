@@ -27,6 +27,7 @@ public class TWUtil {
 
     private static final String[][] SONGS = {
             {"เก็บฉันไว้ทำไม", "Paper Planes"},
+            {"วาดไว้ (recall)", "BOWKYLION"},
             // As the car sent it: cut at 48 bytes.
             {"เทศกาลลำพัง ( outside mode", "vavava"},
             {"1-100", "Tattoo Colour-#Fitness Pop"},
