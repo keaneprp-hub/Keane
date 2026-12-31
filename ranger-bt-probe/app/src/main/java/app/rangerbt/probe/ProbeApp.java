@@ -10,6 +10,7 @@ import java.util.Set;
 public final class ProbeApp extends Application {
     MediaProbe media;
     BroadcastProbe broadcasts;
+    TwModule module;
 
     @Override
     public void onCreate() {
@@ -17,6 +18,7 @@ public final class ProbeApp extends Application {
         media = new MediaProbe(this);
         broadcasts = new BroadcastProbe(this);
         broadcasts.start();
+        module = new TwModule();
         Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             Set<String> found = VendorApp.findActions(this);

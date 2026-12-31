@@ -31,11 +31,13 @@ import java.util.zip.ZipOutputStream;
 /**
  * Looks at the head unit's own Bluetooth app (com.tw.bt on TopWay units) without running any of it.
  * On these units the phone is linked to a separate module, so Android's Bluetooth stays off and the
- * song never becomes a media session. Nothing here opens the module or sends it a command.
+ * song never becomes a media session. TwModule talks to that module; nothing here does.
  */
 final class VendorApp {
     static final String PKG = "com.tw.bt";
-    private static final String TWUTIL = "android.tw.john.TWUtil";
+    /** The maker's libraries: they show why the channel can or cannot be opened. */
+    private static final String[] LIBRARY_DIRS = {"/system/lib", "/system/framework", "/vendor/lib"};
+    private static final long MAX_LIBRARY = 8 << 20;
     private static final String EXPORT_NAME = "bt-app-info.zip";
 
     private VendorApp() {}
@@ -65,13 +67,14 @@ final class VendorApp {
 
     static String summary(Context c) {
         return PKG + ": " + (info(c) == null ? "ไม่มีในจอนี้" : "พบ")
-                + "\nช่องของผู้ผลิต (TWUtil): " + (twUtil() == null ? "ไม่มี" : "มี")
+                + "\nช่องของผู้ผลิต (TWUtil): " + (TwModule.present() ? "มี" : "ไม่มี")
                 + "\npersist.tw.bt.module: " + property("persist.tw.bt.module");
     }
 
     /**
-     * Copies the app's code files and a short report into this app's own folder on every storage
-     * volume, so the owner can take them away with the file manager. Returns the paths written.
+     * Copies the app's code files, the maker's libraries and a short report into this app's own
+     * folder on every storage volume, so the owner can take them away with the file manager.
+     * Returns the paths written.
      */
     static List<String> export(Context c) throws IOException {
         ApplicationInfo app = info(c);
@@ -83,7 +86,9 @@ final class VendorApp {
             File target = new File(dir, EXPORT_NAME);
             try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(target))) {
                 StringBuilder report = new StringBuilder(report(c));
-                for (File f : codeFiles(app)) {
+                List<File> files = codeFiles(app);
+                files.addAll(libraries());
+                for (File f : files) {
                     report.append("\nfile ").append(f).append(" ").append(f.length());
                     try (InputStream in = new FileInputStream(f)) {
                         zip.putNextEntry(new ZipEntry(f.getParentFile().getName() + "/" + f.getName()));
@@ -123,9 +128,9 @@ final class VendorApp {
         }
         sb.append("\nactions found:\n");
         for (String a : findActions(c)) sb.append(a).append("\n");
-        Class<?> tw = twUtil();
+        Class<?> tw = TwModule.find();
         if (tw != null) {
-            sb.append("\n").append(TWUTIL).append(":\n");
+            sb.append("\n").append(TwModule.CLASS).append(":\n");
             for (Object o : tw.getDeclaredConstructors()) sb.append(o).append("\n");
             for (Method m : tw.getDeclaredMethods()) {
                 if (Modifier.isPublic(m.getModifiers())) sb.append(m).append("\n");
@@ -166,13 +171,14 @@ final class VendorApp {
         return out;
     }
 
-    /** Only looks the class up; never creates or opens it. */
-    private static Class<?> twUtil() {
-        try {
-            return Class.forName(TWUTIL, false, VendorApp.class.getClassLoader());
-        } catch (ClassNotFoundException | LinkageError e) {
-            return null;
+    private static List<File> libraries() {
+        List<File> out = new ArrayList<>();
+        for (String dir : LIBRARY_DIRS) {
+            File[] files = new File(dir).listFiles((parent, name) -> name.matches("(lib|com\\.)?tw.*"));
+            if (files == null) continue;
+            for (File f : files) if (f.isFile() && f.length() <= MAX_LIBRARY) out.add(f);
         }
+        return out;
     }
 
     private static String property(String name) {

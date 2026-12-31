@@ -2,7 +2,6 @@ package app.rangerbt.probe;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -46,14 +45,14 @@ public final class MainActivity extends Activity {
     private float unit;
     private MediaProbe media;
     private BroadcastProbe broadcasts;
+    private TwModule module;
 
     private ImageView art;
-    private TextView source, title, artist, times, method, action;
-    private TextView checks, sessions, events, vendor, bluetooth, apps, screen;
+    private TextView source, title, artist, times, action;
+    private TextView checks, channel, sessions, events, vendor, bluetooth, apps, screen;
 
     private Track current;
     private MediaProbe.Reading target;
-    private boolean forceKey;
     private String coverStatus = NOT_TRIED;
     private Bitmap foundCover;
     private String foundCoverSong;
@@ -79,6 +78,7 @@ public final class MainActivity extends Activity {
         ProbeApp app = (ProbeApp) getApplication();
         media = app.media;
         broadcasts = app.broadcasts;
+        module = app.module;
         Point size = new Point();
         getWindowManager().getDefaultDisplay().getSize(size);
         unit = Math.min(size.x / 1024f, size.y / 600f);
@@ -99,6 +99,13 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
 
+    /** The Bluetooth channel is only borrowed while this screen is in front. */
+    @Override
+    protected void onStop() {
+        module.stop();
+        super.onStop();
+    }
+
     // ---- Reading ----
 
     private void refresh() {
@@ -111,7 +118,7 @@ public final class MainActivity extends Activity {
         Track t = current;
         set(title, t == null ? "ยังอ่านชื่อเพลงไม่ได้" : t.title);
         title.setTextColor(t == null ? DIM : TEXT);
-        set(artist, t == null ? "เล่นเพลงจากมือถือผ่าน Bluetooth แล้วกลับมาที่หน้านี้"
+        set(artist, t == null ? "เล่นเพลงจากมือถือ กดปุ่มฟัง แล้วข้ามเพลงที่มือถือ"
                 : "ศิลปิน: " + Format.orNone(t.artist) + "\nอัลบั้ม: " + Format.orNone(t.album));
         set(source, t == null ? "แหล่งข้อมูล: ยังไม่มี"
                 : "แหล่งข้อมูล: " + t.source + (t.pkg == null ? "" : "\n" + t.pkg));
@@ -125,6 +132,7 @@ public final class MainActivity extends Activity {
         renderChecks(t);
         renderSessions(readings, notes);
         renderEvents();
+        set(channel, module.status + module.lastSent + "\n" + module.heard());
         set(bluetooth, DeviceInfo.bluetooth(this));
         set(vendor, VendorApp.summary(this) + "\nกำลังเฝ้าฟัง " + broadcasts.watchedCount() + " ชื่อ");
     }
@@ -142,6 +150,7 @@ public final class MainActivity extends Activity {
     }
 
     private Track pickTrack(List<MediaProbe.Reading> all, List<Track> notes) {
+        if (module.song.hasTitle()) return module.song;
         for (MediaProbe.Reading r : all) if (isBluetooth(r) && r.track.hasTitle()) return r.track;
         if (broadcasts.avrcp.hasTitle()) return broadcasts.avrcp;
         if (broadcasts.vendor.hasTitle()) return broadcasts.vendor;
@@ -156,6 +165,16 @@ public final class MainActivity extends Activity {
 
     // ---- Controls ----
 
+    private void listen(int mode) {
+        if (!TwModule.present()) {
+            set(action, "จอนี้ไม่มีช่องของผู้ผลิต (TWUtil)");
+            return;
+        }
+        module.listen(mode);
+        set(action, "ข้ามเพลงที่มือถือ 1 ครั้ง แล้วดูว่าชื่อเพลงขึ้นไหม\nรอ 10 วินาที");
+        refresh();
+    }
+
     private void press(int command) {
         refresh();
         songBefore = songOf(current);
@@ -164,8 +183,13 @@ public final class MainActivity extends Activity {
         pendingCommand = command;
         pendingSince = SystemClock.elapsedRealtime();
         controlStatus[command] = WAITING;
-        String route = media.send(command, target, forceKey);
-        set(action, "ส่งคำสั่ง " + COMMAND_NAMES[command] + " ผ่าน " + route);
+        String sent = "ส่งคำสั่ง " + COMMAND_NAMES[command] + " ผ่าน ";
+        if (TwModule.present()) {
+            set(action, sent + "ช่องของจอ");
+            module.send(command, r -> set(action, sent + "ช่องของจอ: " + r + "\nฟังว่าเพลงเปลี่ยนไหม"));
+        } else {
+            set(action, sent + media.send(command, target));
+        }
         renderChecks(current);
     }
 
@@ -192,29 +216,14 @@ public final class MainActivity extends Activity {
         pendingCommand = -1;
     }
 
-    private void toggleMethod() {
-        forceKey = !forceKey;
-        set(method, methodLabel());
-    }
-
-    private String methodLabel() {
-        return "วิธีสั่ง: " + (forceKey ? "ปุ่มสื่อ" : "อัตโนมัติ");
-    }
-
     // ---- Other buttons ----
 
     private void openNotificationAccess() {
         try {
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
         } catch (ActivityNotFoundException | SecurityException e) {
-            set(action, "จอนี้ไม่มีหน้าอนุญาตการแจ้งเตือน ให้ลองปุ่ม \"ช่องทางสำรอง\"");
+            set(action, "จอนี้ไม่มีหน้าอนุญาตการแจ้งเตือน");
         }
-    }
-
-    private void tryBrowser() {
-        int n = media.connectBrowsers();
-        set(action, n == 0 ? "ไม่พบช่องทางสำรอง (MediaBrowser) ในแอป Bluetooth"
-                : "กำลังต่อช่องทางสำรอง ถ้าไม่ขึ้นชื่อเพลง ให้ปิดแล้วเปิด Bluetooth ที่มือถือ");
     }
 
     private void searchCover() {
@@ -296,10 +305,6 @@ public final class MainActivity extends Activity {
             sb.append("• notification: ").append(n.pkg).append("\n   ").append(n.title)
                     .append(" / ").append(Format.orNone(n.artist)).append("\n");
         }
-        for (ComponentName c : media.findBrowserServices()) {
-            sb.append("ช่องทางสำรอง ").append(c.getPackageName()).append(": ")
-                    .append(media.browserStatus(c)).append("\n");
-        }
         set(sessions, sb.toString().trim());
     }
 
@@ -342,6 +347,7 @@ public final class MainActivity extends Activity {
         LinearLayout list = column();
         list.setPadding(px(20), 0, 0, px(20));
         checks = section(list, "ผลทดสอบ");
+        channel = section(list, "ช่องของจอ (TWUtil)");
         sessions = section(list, "เพลงที่ระบบเห็น");
         events = section(list, "broadcast ที่ได้รับ (ล่าสุดอยู่บน)");
         vendor = section(list, "ช่องทางของผู้ผลิตจอ");
@@ -378,20 +384,20 @@ public final class MainActivity extends Activity {
         left.addView(times, spaced(8));
         left.addView(source, spaced(2));
 
-        LinearLayout controls = row(left, 8, 72);
+        LinearLayout listen = row(left, 8, 60);
+        button(listen, "ฟังทางที่ 1", true, v -> listen(TwModule.SHARED));
+        button(listen, "ฟังทางที่ 2", true, v -> listen(TwModule.DIRECT));
+        LinearLayout controls = row(left, 8, 60);
         for (int i = 0; i < 3; i++) {
             int command = i;
             button(controls, COMMAND_NAMES[i], true, v -> press(command));
         }
         LinearLayout second = row(left, 8, 52);
-        method = button(second, methodLabel(), false, v -> toggleMethod());
+        button(second, "เปิดหน้า BT เดิม", false, v -> openStockBluetooth());
         button(second, "ค้นรูปปก", false, v -> searchCover());
         LinearLayout third = row(left, 8, 52);
-        button(third, "อนุญาตการแจ้งเตือน", false, v -> openNotificationAccess());
-        button(third, "ช่องทางสำรอง", false, v -> tryBrowser());
-        LinearLayout fourth = row(left, 8, 52);
-        button(fourth, "เปิดหน้า BT เดิม", false, v -> openStockBluetooth());
-        button(fourth, "เก็บข้อมูลแอป BT", false, v -> exportVendorApp());
+        button(third, "เก็บข้อมูลจอ", false, v -> exportVendorApp());
+        button(third, "อนุญาตแจ้งเตือน", false, v -> openNotificationAccess());
 
         action = text(17, ACCENT, 5);
         left.addView(action, spaced(8));
@@ -438,7 +444,7 @@ public final class MainActivity extends Activity {
         return v;
     }
 
-    private TextView button(LinearLayout row, String label, boolean primary, View.OnClickListener onClick) {
+    private void button(LinearLayout row, String label, boolean primary, View.OnClickListener onClick) {
         TextView b = text(primary ? 24 : 20, primary ? BG : TEXT, 1);
         b.setText(label);
         b.setGravity(Gravity.CENTER);
@@ -448,7 +454,6 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
         if (row.getChildCount() > 0) p.leftMargin = px(10);
         row.addView(b, p);
-        return b;
     }
 
     private GradientDrawable rounded(int color) {
