@@ -2,6 +2,7 @@ package app.rangerbt.player;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.text.Layout;
 import android.text.StaticLayout;
@@ -11,7 +12,7 @@ import android.view.View;
 
 /**
  * One text that always stays inside its width: it steps down through the sizes until it fits on one
- * line, then takes a second line, then ends in "…". Lines stack up from the bottom of the view.
+ * line, then takes a second line, then ends in "…". Lines are centred and stack up from the bottom.
  * Thai marks may reach past a line, which is why this is not a TextView: that would cut them off.
  */
 final class TextBlock extends View {
@@ -24,7 +25,6 @@ final class TextBlock extends View {
     private String[] lines = {};
 
     /**
-     * The width is fixed here, so that contentHeight() is right as soon as a text is set.
      * Sizes go from large to small. The second line is only used at the smallest one.
      */
     TextBlock(Context c, int width, Typeface face, int color, float lineHeight, int maxLines, int... sizes) {
@@ -32,6 +32,7 @@ final class TextBlock extends View {
         this.width = width;
         paint.setTypeface(face);
         paint.setColor(color);
+        paint.setTextAlign(Paint.Align.CENTER);
         this.lineHeight = lineHeight;
         this.maxLines = maxLines;
         this.sizes = sizes;
@@ -75,12 +76,7 @@ final class TextBlock extends View {
         float ascent = -paint.ascent(), descent = paint.descent();
         for (int i = 0; i < lines.length; i++) {
             float top = getHeight() - step * (lines.length - i);
-            canvas.drawText(lines[i], 0, top + (step - ascent - descent) / 2 + ascent, paint);
+            canvas.drawText(lines[i], width / 2f, top + (step - ascent - descent) / 2 + ascent, paint);
         }
-    }
-
-    /** Height of what is drawn, so that another text can stand on top of it. */
-    float contentHeight() {
-        return lines.length * paint.getTextSize() * lineHeight;
     }
 }

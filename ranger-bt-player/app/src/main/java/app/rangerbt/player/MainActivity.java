@@ -2,47 +2,38 @@ package app.rangerbt.player;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 /** The single screen: the song that plays, or an invitation to play one. */
 public final class MainActivity extends Activity {
     private static final String STOCK_APP = "com.tw.bt";
-    private static final int TEXT = 0xfff1f2f3, DIM = 0xffa9acb1;
-    private static final int KEY = 0xff1b1c1f, KEY_MIDDLE = 0xff26282b, KEY_PRESSED = 0xff34373b;
-    private static final int HAIRLINE = 0x14f1f2f3, HIGHLIGHT = 0x24ffffff;
+    private static final int WHITE = 0xffffffff, DIM = 0xb3ffffff, GLASS = 0x29ffffff, GLASS_PRESSED = 0x52ffffff;
 
-    // Where things stand in the drawing.
-    private static final int LINE_Y = 392, COVER = 328, COVER_X = 40, COVER_Y = 32;
-    private static final int TEXT_X = COVER_X + COVER + 48, TEXT_W = Stage.WIDTH - 40 - TEXT_X;
-    private static final int BOTTOM = COVER_Y + COVER;
-    private static final int KEYS_W = 464, KEYS_H = 96;
+    // Where things stand in the drawing. The cover is centred in the height; the rest follows it.
+    private static final int EDGE = 56, COVER = 328;
+    private static final int TEXT_X = EDGE + COVER + 48, TEXT_W = Stage.WIDTH - 40 - TEXT_X;
+    /** The texts end here, measured from the cover's upper edge. */
+    private static final int TEXT_H = 176;
+    private static final int KEY_W = 144, KEY_H = 120, CONNECT_H = 96, PHONE_H = 56;
 
     private PlayerApp app;
     private Typeface regular, medium;
 
-    private View upper, lower, edge;
-    private LightLine line;
-    private ImageView cover;
+    private ImageView backdrop, cover;
     private TextView source;
-    private View phone, keys, connect;
-    private TextBlock title, artist, album, waiting, help, hint;
+    private View phone, previous, playPause, next, connect;
+    private TextBlock title, artist, waiting, help;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -78,9 +69,9 @@ public final class MainActivity extends Activity {
         Song s = app.song;
         Cover c = app.cover;
         boolean playing = s != null;
-        for (View v : new View[]{title, artist, album, source, phone, keys}) visible(v, playing);
-        for (View v : new View[]{waiting, help, hint, connect}) visible(v, !playing);
-        line.set(c == null ? Accent.DEFAULT : c.accent, !playing);
+        for (View v : new View[]{title, artist, source, phone, previous, playPause, next}) visible(v, playing);
+        for (View v : new View[]{waiting, help, connect}) visible(v, !playing);
+        backdrop.setImageBitmap(c == null ? null : c.backdrop);
         if (c != null) {
             cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
             cover.setImageBitmap(c.image);
@@ -89,26 +80,18 @@ public final class MainActivity extends Activity {
             cover.setImageResource(playing ? R.drawable.ic_note : R.drawable.ic_bluetooth);
         }
         if (!playing) {
-            hint.set(app.problem == null ? getString(R.string.waiting_already)
-                    : getString(R.string.no_link, app.problem));
+            help.set(app.problem == null ? getString(R.string.waiting_help) : getString(R.string.no_link, app.problem));
             return;
         }
         boolean named = s.title != null;
         title.set(!named ? getString(R.string.unnamed) : c != null && c.fullTitle != null ? c.fullTitle
                 : Song.isCut(s.title) ? s.title + "…" : s.title);
-        artist.set(!named ? getString(R.string.unnamed_help) : Song.isCut(s.artist) ? s.artist + "…" : s.artist);
-        album.set(s.album == null ? "" : s.album);
-        stackTexts();
+        String by = !named ? getString(R.string.unnamed_help) : Song.isCut(s.artist) ? s.artist + "…" : s.artist;
+        artist.set(s.album == null ? by : by + " – " + s.album);
     }
 
     private static void visible(View v, boolean yes) {
         v.setVisibility(yes ? View.VISIBLE : View.INVISIBLE);
-    }
-
-    /** The texts stand on the cover's lower edge, each on top of the next. */
-    private void stackTexts() {
-        artist.setTranslationY(-album.contentHeight());
-        title.setTranslationY(-album.contentHeight() - artist.contentHeight() - 8);
     }
 
     // ---- Buttons ----
@@ -132,95 +115,78 @@ public final class MainActivity extends Activity {
     // ---- Building ----
 
     private void build(FrameLayout f) {
-        f.addView(upper = panel(0xff191a1c, 0xff121314));
-        f.addView(lower = panel(0xff0f1011, 0xff0a0b0c));
-        f.addView(edge = new View(this));
-        edge.setBackgroundColor(0x2effffff);
+        f.addView(backdrop = new ImageView(this));
+        backdrop.setBackgroundColor(Backdrop.PLAIN);
+        backdrop.setScaleType(ImageView.ScaleType.FIT_XY);
 
         f.addView(cover = new ImageView(this));
         GradientDrawable empty = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff1d1e21, 0xff26282b});
-        empty.setCornerRadius(12);
+                new int[]{0xff48484c, 0xff2f2f33});
+        empty.setCornerRadius(16);
         cover.setBackground(empty);
-        cover.setForeground(outline(12));
         cover.setClipToOutline(true);
+        cover.setElevation(12);
         cover.setContentDescription(getString(R.string.cover));
-        f.addView(line = new LightLine(this));
 
         f.addView(source = label(R.string.source, 24, DIM, regular));
         source.setGravity(Gravity.CENTER_VERTICAL);
         f.addView(phone = phoneButton());
-        f.addView(title = new TextBlock(this, TEXT_W, regular, TEXT, 1.25f, 2, 96, 88, 80, 72, 64, 56));
-        f.addView(artist = new TextBlock(this, TEXT_W, regular, TEXT, 4 / 3f, 1, 36));
-        f.addView(album = new TextBlock(this, TEXT_W, regular, DIM, 1.5f, 1, 24));
-        f.addView(keys = keys());
+        f.addView(title = new TextBlock(this, TEXT_W, medium, WHITE, 1.29f, 2, 60, 54, 48));
+        f.addView(artist = new TextBlock(this, TEXT_W, regular, DIM, 1.5f, 1, 32));
+        f.addView(previous = key(R.drawable.ic_previous, R.string.previous, UnitLink.PREVIOUS));
+        f.addView(playPause = key(R.drawable.ic_play_pause, R.string.play_pause, UnitLink.PLAY_PAUSE));
+        f.addView(next = key(R.drawable.ic_next, R.string.next, UnitLink.NEXT));
 
-        f.addView(waiting = new TextBlock(this, TEXT_W, regular, TEXT, 1.375f, 1, 64));
-        f.addView(help = new TextBlock(this, TEXT_W, regular, DIM, 44 / 28f, 2, 28));
-        f.addView(hint = new TextBlock(this, TEXT_W, regular, DIM, 1.5f, 2, 24));
+        f.addView(waiting = new TextBlock(this, TEXT_W, medium, WHITE, 1.29f, 1, 48));
         waiting.set(getString(R.string.waiting));
-        help.set(getString(R.string.waiting_help));
-        TextView button = label(R.string.connect, 32, TEXT, medium);
+        f.addView(help = new TextBlock(this, TEXT_W, regular, DIM, 44 / 28f, 2, 28));
+        TextView button = label(R.string.connect, 32, 0xff111111, medium);
         button.setGravity(Gravity.CENTER);
-        button.setBackground(key(KEY_MIDDLE));
-        shape(button, 20);
+        button.setBackground(pill(CONNECT_H, WHITE, 0xffc7c7cc));
         button.setOnClickListener(v -> openStockApp());
         f.addView(connect = button);
     }
 
     private void place(int w, int h) {
-        int x = (w - Stage.WIDTH) / 2;
-        int keysY = LINE_Y + (h - LINE_Y - KEYS_H) / 2;
-        Stage.at(upper, 0, 0, w, LINE_Y);
-        Stage.at(lower, 0, LINE_Y, w, h - LINE_Y);
-        Stage.at(edge, 0, LINE_Y - 1, w, 1);
-        Stage.at(line, 0, LINE_Y - LightLine.ABOVE, w, LightLine.ABOVE + LightLine.LINE + LightLine.BELOW);
-        Stage.at(cover, x + COVER_X, COVER_Y, COVER, COVER);
-        Stage.at(source, x + TEXT_X, COVER_Y, 240, 48);
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, 48, Gravity.END);
-        p.topMargin = COVER_Y;
+        int x = (w - Stage.WIDTH) / 2, y = (h - COVER) / 2;
+        Stage.at(backdrop, 0, 0, w, h);
+        Stage.at(cover, x + EDGE, y, COVER, COVER);
+        Stage.at(source, x + EDGE, y - 72, 240, 48);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, PHONE_H, Gravity.END);
+        p.topMargin = y - 76;
         p.rightMargin = x + 40;
         phone.setLayoutParams(p);
-        for (View v : new View[]{title, artist, album}) Stage.at(v, x + TEXT_X, COVER_Y + 48, TEXT_W, BOTTOM - COVER_Y - 48);
-        Stage.at(hint, x + TEXT_X, COVER_Y, TEXT_W, BOTTOM - COVER_Y);
-        Stage.at(help, x + TEXT_X, COVER_Y, TEXT_W, 236);
-        Stage.at(waiting, x + TEXT_X, COVER_Y, TEXT_W, 140);
-        for (View v : new View[]{keys, connect}) Stage.at(v, (w - KEYS_W) / 2, keysY, KEYS_W, KEYS_H);
+        // Every text stands on the bottom of its box.
+        Stage.at(title, x + TEXT_X, y, TEXT_W, TEXT_H - 52);
+        Stage.at(artist, x + TEXT_X, y, TEXT_W, TEXT_H);
+        Stage.at(waiting, x + TEXT_X, y, TEXT_W, 108);
+        Stage.at(help, x + TEXT_X, y, TEXT_W, 200);
+        int keyY = y + COVER - KEY_H, middle = x + TEXT_X + (TEXT_W - KEY_W) / 2, apart = (TEXT_W - KEY_W) / 2 - 24;
+        Stage.at(previous, middle - apart, keyY, KEY_W, KEY_H);
+        Stage.at(playPause, middle, keyY, KEY_W, KEY_H);
+        Stage.at(next, middle + apart, keyY, KEY_W, KEY_H);
+        Stage.at(connect, x + TEXT_X, y + COVER - CONNECT_H, TEXT_W, CONNECT_H);
     }
 
-    private View keys() {
-        LinearLayout bank = new LinearLayout(this);
-        bank.setBackgroundColor(HAIRLINE);
-        addKey(bank, R.drawable.ic_previous, R.string.previous, 144, KEY, UnitLink.PREVIOUS);
-        addKey(bank, R.drawable.ic_play_pause, R.string.play_pause, 174, KEY_MIDDLE, UnitLink.PLAY_PAUSE);
-        addKey(bank, R.drawable.ic_next, R.string.next, 144, KEY, UnitLink.NEXT);
-        shape(bank, 20);
-        return bank;
-    }
-
-    private void addKey(LinearLayout bank, int icon, int name, int width, int color, int command) {
+    private View key(int icon, int name, int command) {
         ImageView v = new ImageView(this);
         v.setImageResource(icon);
         v.setScaleType(ImageView.ScaleType.CENTER);
         v.setContentDescription(getString(name));
-        v.setBackground(key(color));
+        v.setBackground(pill(KEY_H, 0, GLASS));
         v.setOnClickListener(x -> send(command));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(width, KEYS_H);
-        // The gap shows the bank behind it: the thin line between two keys.
-        if (bank.getChildCount() > 0) p.leftMargin = 1;
-        bank.addView(v, p);
+        return v;
     }
 
     private View phoneButton() {
-        TextView b = label(R.string.phone, 20, TEXT, regular);
+        TextView b = label(R.string.phone, 22, WHITE, medium);
         b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(20, 0, 20, 0);
+        b.setPadding(20, 0, 24, 0);
         b.setCompoundDrawablePadding(12);
         Drawable icon = getDrawable(R.drawable.ic_phone);
-        icon.setBounds(0, 0, 24, 24);
+        icon.setBounds(0, 0, 26, 26);
         b.setCompoundDrawables(icon, null, null, null);
-        b.setBackground(key(0xff212326));
-        shape(b, 12);
+        b.setBackground(pill(PHONE_H, GLASS, GLASS_PRESSED));
         b.setOnClickListener(v -> openStockApp());
         return b;
     }
@@ -235,42 +201,19 @@ public final class MainActivity extends Activity {
         return v;
     }
 
-    private View panel(int top, int bottom) {
-        View v = new View(this);
-        v.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom}));
-        return v;
-    }
-
-    private static Drawable key(int color) {
+    /** A button's shape, fully round at the ends, in its resting and its pressed colour. */
+    private static Drawable pill(int height, int color, int pressed) {
         StateListDrawable d = new StateListDrawable();
-        d.addState(new int[]{android.R.attr.state_pressed}, new ColorDrawable(KEY_PRESSED));
-        d.addState(new int[]{}, new ColorDrawable(color));
-        d.setExitFadeDuration(160);
+        d.addState(new int[]{android.R.attr.state_pressed}, round(height, pressed));
+        d.addState(new int[]{}, round(height, color));
+        d.setExitFadeDuration(200);
         return d;
     }
 
-    /** Rounds a button and gives it the thin edge that catches light at the top. */
-    private static void shape(View v, int radius) {
-        v.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline o) {
-                o.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
-            }
-        });
-        v.setClipToOutline(true);
-        GradientDrawable light = new GradientDrawable();
-        light.setColor(HIGHLIGHT);
-        LayerDrawable both = new LayerDrawable(new Drawable[]{light, outline(radius)});
-        both.setLayerGravity(0, Gravity.TOP | Gravity.FILL_HORIZONTAL);
-        both.setLayerHeight(0, 1);
-        v.setForeground(both);
-    }
-
-    private static Drawable outline(int radius) {
+    private static Drawable round(int height, int color) {
         GradientDrawable d = new GradientDrawable();
-        d.setColor(Color.TRANSPARENT);
-        d.setStroke(1, HAIRLINE);
-        d.setCornerRadius(radius);
+        d.setColor(color);
+        d.setCornerRadius(height / 2f);
         return d;
     }
 }

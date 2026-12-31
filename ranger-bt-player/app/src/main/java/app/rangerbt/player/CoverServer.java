@@ -15,7 +15,10 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Looks a song up in MusicBrainz and takes its front cover from the Cover Art Archive.
@@ -43,6 +46,9 @@ final class CoverServer {
         }
     }
 
+    /** The net works, but the server has too many callers at the moment. It then asks for a pause of one second. */
+    static final class Busy extends IOException {}
+
     private CoverServer() {}
 
     /** Returns null when there is no cover for this song. Throws when asking again later may help. */
@@ -52,12 +58,12 @@ final class CoverServer {
         byte[] answer = get(BuildConfig.SONG_SERVER + "/ws/2/recording?fmt=json&limit=50&query="
                 + URLEncoder.encode(CoverMatcher.query(song), "UTF-8"));
         try {
-            List<JSONObject> matches = matches(song,
+            List<Release> releases = releases(song,
                     new JSONObject(new String(answer, StandardCharsets.UTF_8)).getJSONArray("recordings"));
-            for (String group : releaseGroups(matches)) {
+            for (Release r : releases) {
                 try {
-                    return new Found(get(BuildConfig.COVER_SERVER + "/release-group/" + group + "/front-500"),
-                            matches.get(0).getString("title"));
+                    return new Found(get(BuildConfig.COVER_SERVER + "/release-group/" + r.group + "/front-500"),
+                            r.songTitle);
                 } catch (FileNotFoundException e) {
                     // This release has no picture. The next one may.
                 }
@@ -68,22 +74,61 @@ final class CoverServer {
         }
     }
 
+    private static final class Release {
+        /** Best first: rank, then date. */
+        final String order;
+        final String group;
+        final String songTitle;
+
+        Release(int rank, String date, String group, String songTitle) {
+            order = rank + (date.isEmpty() ? "9999" : date);
+            this.group = group;
+            this.songTitle = songTitle;
+        }
+    }
+
     /**
-     * Songs with the same title win. For a cut title, songs that only start alike count when they
-     * all agree on the rest; otherwise there is no telling which one is playing.
+     * Where to look for the picture. Songs with the same title win. For a cut title, songs that only
+     * start alike count when they all agree on the rest; otherwise there is no telling which plays.
      */
-    private static List<JSONObject> matches(Song song, JSONArray songs) throws JSONException {
-        List<JSONObject> same = new ArrayList<>(), alike = new ArrayList<>();
+    private static List<Release> releases(Song song, JSONArray songs) throws JSONException {
+        List<Release> same = new ArrayList<>(), alike = new ArrayList<>();
         boolean agree = true;
         for (int i = 0; i < songs.length(); i++) {
             JSONObject s = songs.getJSONObject(i);
-            int match = CoverMatcher.compare(song, s.optString("title"), artists(s));
-            if (match == CoverMatcher.SAME) same.add(s);
-            if (match != CoverMatcher.STARTS_ALIKE) continue;
-            alike.add(s);
-            agree &= CoverMatcher.key(alike.get(0).optString("title")).equals(CoverMatcher.key(s.optString("title")));
+            JSONArray releases = s.optJSONArray("releases");
+            List<String> artists = artists(s);
+            String title = s.optString("title");
+            for (int j = 0; releases != null && j < releases.length(); j++) {
+                JSONObject r = releases.getJSONObject(j), group = r.optJSONObject("release-group");
+                if (group == null) continue;
+                // A single carries the name of its song, sometimes better than the song's own entry does.
+                boolean single = group.optString("primary-type").equals("Single");
+                String named = single && CoverMatcher.compare(song, r.optString("title"), artists) != CoverMatcher.NO
+                        ? r.optString("title") : title;
+                int match = CoverMatcher.compare(song, named, artists);
+                if (match == CoverMatcher.NO) continue;
+                Release found = new Release(rank(group, !named.equals(title)), r.optString("date"),
+                        group.getString("id"), named);
+                (match == CoverMatcher.SAME ? same : alike).add(found);
+                if (match == CoverMatcher.STARTS_ALIKE) {
+                    agree &= CoverMatcher.key(alike.get(0).songTitle).equals(CoverMatcher.key(named));
+                }
+            }
         }
-        return !same.isEmpty() || !agree ? same : alike;
+        List<Release> best = !same.isEmpty() || !agree ? same : alike;
+        best.sort(Comparator.comparing(r -> r.order));
+        List<Release> firsts = new ArrayList<>();
+        Set<String> groups = new HashSet<>();
+        for (Release r : best) if (firsts.size() < MAX_TRIES && groups.add(r.group)) firsts.add(r);
+        return firsts;
+    }
+
+    /** The song's own single, then albums, then soundtracks and the like, then collections. */
+    private static int rank(JSONObject group, boolean namedLikeSong) {
+        JSONArray kinds = group.optJSONArray("secondary-types");
+        if (namedLikeSong) return 0;
+        return kinds == null || kinds.length() == 0 ? 1 : kinds.toString().contains("Compilation") ? 3 : 2;
     }
 
     /** Every name the song's artist goes by: as credited, one by one, and in other languages. */
@@ -106,28 +151,6 @@ final class CoverServer {
         return names;
     }
 
-    /** Where to look for the picture: the song's own releases before collections, oldest first. */
-    private static List<String> releaseGroups(List<JSONObject> songs) throws JSONException {
-        List<String> order = new ArrayList<>();
-        for (JSONObject song : songs) {
-            JSONArray releases = song.optJSONArray("releases");
-            for (int i = 0; releases != null && i < releases.length(); i++) {
-                JSONObject r = releases.getJSONObject(i), group = r.optJSONObject("release-group");
-                if (group == null) continue;
-                String date = r.optString("date");
-                order.add((group.has("secondary-types") ? "2" : "1") + (date.isEmpty() ? "9999" : date)
-                        + " " + group.getString("id"));
-            }
-        }
-        order.sort(null);
-        List<String> ids = new ArrayList<>();
-        for (String s : order) {
-            String id = s.substring(s.indexOf(' ') + 1);
-            if (ids.size() < MAX_TRIES && !ids.contains(id)) ids.add(id);
-        }
-        return ids;
-    }
-
     private static byte[] get(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestProperty("User-Agent", USER_AGENT);
@@ -136,6 +159,7 @@ final class CoverServer {
         try {
             int code = c.getResponseCode();
             if (code == 404) throw new FileNotFoundException(url);
+            if (code == 503) throw new Busy();
             if (code != 200) throw new IOException("HTTP " + code);
             try (InputStream in = c.getInputStream()) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();

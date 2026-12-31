@@ -7,14 +7,13 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.AtomicFile;
 import android.util.Log;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
@@ -30,79 +29,102 @@ final class Covers {
     private static final String TAG = "RangerPlayer";
     private static final int MAX_SAVED = 500;
     private static final int SAMPLE = 48;
-    /** The wait before asking again doubles from the first to the second. MusicBrainz is often busy for a moment. */
-    private static final long FIRST_RETRY_MS = 2_000, LAST_RETRY_MS = 60_000;
+    /** The wait before asking again doubles from the first to the second, but stays short for a busy server. */
+    private static final long FIRST_RETRY_MS = 2_000, LAST_RETRY_MS = 60_000, BUSY_RETRY_MS = 3_000;
 
     private final File folder;
+    private final ConnectivityManager connectivity;
     private final BiConsumer<Song, Cover> onCover;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable retry = this::lookAgain;
-    /** Songs the net does not know. Forgotten when the app restarts. */
+    private final Runnable retry = this::next;
+    /** Songs the net does not know. Forgotten when the app restarts. Worker thread only, like the next two. */
     private final Set<String> missing = new HashSet<>();
-    /** Only the song that plays now is worth asking for. */
+    private final Later later;
+    /** The song whose cover was last settled, one way or the other. */
+    private Song settled;
+    /** The song that plays now. It always goes before those left for later. */
     private volatile Song wanted;
-    /** Main thread only: the wanted song still lacks an answer because the net failed. */
-    private boolean waiting;
-    private long retryDelay;
+    private long retryDelay = FIRST_RETRY_MS;
 
     Covers(Context context, BiConsumer<Song, Cover> onCover) {
         this.onCover = onCover;
         folder = new File(context.getFilesDir(), "covers");
-        context.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(
+        later = new Later(new File(context.getFilesDir(), "later.txt"));
+        connectivity = context.getSystemService(ConnectivityManager.class);
+        connectivity.registerDefaultNetworkCallback(
                 new ConnectivityManager.NetworkCallback() {
                     @Override
                     public void onAvailable(Network network) {
-                        main.post(retry);
+                        main.post(Covers.this::startOver);
                     }
                 });
     }
 
     void want(Song song) {
         wanted = song;
+        startOver();
+    }
+
+    private void startOver() {
         retryDelay = FIRST_RETRY_MS;
-        ask();
+        next();
     }
 
-    private void ask() {
-        waiting = false;
+    private void next() {
         main.removeCallbacks(retry);
-        Song song = wanted;
-        if (song.title != null) worker.execute(() -> look(song));
+        worker.execute(this::work);
     }
 
-    private void lookAgain() {
-        if (waiting) ask();
-    }
-
-    private void look(Song song) {
-        if (song != wanted) return;
-        String name = name(song);
-        if (name == null) return;
-        Cover saved = load(name);
-        if (saved != null) {
-            deliver(song, saved);
-            return;
-        }
-        if (missing.contains(name)) return;
+    /** Settles one song: the one that plays, or else one that was left for later. */
+    private void work() {
+        Song playing = wanted;
+        boolean now = playing != null && playing != settled && name(playing) != null;
+        Song song = now ? playing : later.next();
+        // Those left for later wait for onAvailable().
+        if (song == null || !now && connectivity.getActiveNetwork() == null) return;
         try {
-            CoverServer.Found found = CoverServer.find(song);
-            if (found == null) {
-                missing.add(name);
-                return;
+            try {
+                if (now) {
+                    Cover cover = find(song);
+                    if (cover != null) deliver(song, cover);
+                    settled = song;
+                } else if (!image(name(song)).exists()) {
+                    find(song);
+                }
+                later.remove(song);
+                main.post(retry);
+            } catch (IOException e) {
+                Log.i(TAG, "no cover yet: " + e);
+                if (now) later.add(song);
+                else later.toTheBack(song);
+                main.post(() -> waitAndRetry(e instanceof CoverServer.Busy ? BUSY_RETRY_MS : LAST_RETRY_MS));
             }
-            save(name, found, Song.isCut(song.title));
-            Cover cover = load(name);
-            if (cover != null) deliver(song, cover);
         } catch (IOException e) {
-            Log.i(TAG, "no cover yet: " + e);
-            main.post(() -> {
-                if (song != wanted) return;
-                waiting = true;
-                main.postDelayed(retry, retryDelay);
-                retryDelay = Math.min(LAST_RETRY_MS, retryDelay * 2);
-            });
+            Log.w(TAG, "list not saved", e);
+            main.post(() -> waitAndRetry(LAST_RETRY_MS));
         }
+    }
+
+    private void waitAndRetry(long longest) {
+        main.removeCallbacks(retry);
+        retryDelay = Math.min(longest, retryDelay);
+        main.postDelayed(retry, retryDelay);
+        retryDelay *= 2;
+    }
+
+    /** Null when there is none. Throws when asking again later may help. */
+    private Cover find(Song song) throws IOException {
+        String name = name(song);
+        Cover saved = load(name);
+        if (saved != null || missing.contains(name)) return saved;
+        CoverServer.Found found = CoverServer.find(song);
+        if (found == null) {
+            missing.add(name);
+            return null;
+        }
+        save(name, found, Song.isCut(song.title));
+        return load(name);
     }
 
     private void deliver(Song song, Cover cover) {
@@ -132,31 +154,22 @@ final class Covers {
         small.getPixels(pixels, 0, SAMPLE, 0, 0, SAMPLE, SAMPLE);
         String full = null;
         try {
-            if (title(name).exists()) full = new String(new AtomicFile(title(name)).readFully(), StandardCharsets.UTF_8);
+            if (title(name).exists()) {
+                full = new String(Files.readAllBytes(title(name).toPath()), StandardCharsets.UTF_8);
+            }
         } catch (IOException e) {
             Log.w(TAG, "title not read", e);
         }
-        return new Cover(b, Accent.of(pixels), full);
+        Bitmap backdrop = Bitmap.createBitmap(Backdrop.of(pixels, SAMPLE), Backdrop.WIDTH, Backdrop.HEIGHT,
+                Bitmap.Config.ARGB_8888);
+        return new Cover(b, backdrop, full);
     }
 
     private void save(String name, CoverServer.Found found, boolean cut) throws IOException {
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("no folder");
         makeRoom();
-        if (cut) write(title(name), found.title.getBytes(StandardCharsets.UTF_8));
-        write(image(name), found.image);
-    }
-
-    /** The car can lose power at any moment, so a file is either whole or not there. */
-    private static void write(File file, byte[] data) throws IOException {
-        AtomicFile atomic = new AtomicFile(file);
-        FileOutputStream out = atomic.startWrite();
-        try {
-            out.write(data);
-            atomic.finishWrite(out);
-        } catch (IOException e) {
-            atomic.failWrite(out);
-            throw e;
-        }
+        if (cut) Later.write(title(name), found.title.getBytes(StandardCharsets.UTF_8));
+        Later.write(image(name), found.image);
     }
 
     private void makeRoom() {

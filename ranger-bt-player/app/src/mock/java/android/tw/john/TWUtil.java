@@ -31,6 +31,7 @@ public class TWUtil {
             // As the car sent it: cut at 48 bytes.
             {"เทศกาลลำพัง ( outside mode", "vavava"},
             {"1-100", "Tattoo Colour-#Fitness Pop"},
+            {"แค่เธอ (Why Don't You Stay) [From Kin", "Jeff Satur"},
             {"A very long song title that has to be cut before i", "Somebody feat. Somebody Else"},
             {"ที่นี่ผู้ใหญ่ปี่ตื้น", "กี่ปีที่รู้จักฉัน"},
             // The phone sent no names: com.tw.bt then shares only its own word.

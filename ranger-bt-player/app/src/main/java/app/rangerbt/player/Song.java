@@ -6,10 +6,10 @@ import java.util.Objects;
 /** A song as the unit announced it. The unit sends no time, no play state and no cover. */
 final class Song {
     /**
-     * The unit cuts long texts: a title seen in the car stopped at exactly 48 bytes, which is only
-     * 16 Thai letters. A cut that would split a letter ends up to two bytes earlier.
+     * The unit cuts long texts: two titles seen in the car stopped at exactly 49 bytes, which is only
+     * 16 Thai letters. A letter split by the cut and a space before it are dropped, up to three bytes.
      */
-    private static final int LIMIT = 48;
+    private static final int LIMIT = 49;
 
     /** Null when the phone's app sent no usable name. */
     final String title;
@@ -35,7 +35,7 @@ final class Song {
 
     static boolean isCut(String s) {
         int bytes = s == null ? 0 : s.getBytes(StandardCharsets.UTF_8).length;
-        return bytes >= LIMIT - 2 && bytes <= LIMIT;
+        return bytes >= LIMIT - 3 && bytes <= LIMIT;
     }
 
     /** Drops the broken letter that a cut can leave at the end. */

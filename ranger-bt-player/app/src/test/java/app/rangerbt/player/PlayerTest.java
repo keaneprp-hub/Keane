@@ -5,15 +5,23 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
 public class PlayerTest {
-    /** Exactly what the unit sent in the car: 48 bytes, the closing bracket lost. */
+    /** Exactly as shown in the car: the unit had cut both at 49 bytes, one of them in a space. */
     private static final String CUT = "เทศกาลลำพัง ( outside mode";
+    private static final String CUT_IN_SOURCE = "แค่เธอ (Why Don't You Stay) [From Kin";
+
+    @Rule
+    public final TemporaryFolder folder = new TemporaryFolder();
 
     private static List<String> one(String artist) {
         return Collections.singletonList(artist);
@@ -84,6 +92,7 @@ public class PlayerTest {
     @Test
     public void knowsWhatTheUnitHasCut() {
         assertTrue(Song.isCut(CUT));
+        assertTrue(Song.isCut(CUT_IN_SOURCE));
         assertFalse(Song.isCut("เก็บฉันไว้ทำไม"));
         assertFalse(Song.isCut(null));
     }
@@ -108,6 +117,35 @@ public class PlayerTest {
         assertEquals(CoverMatcher.SAME, CoverMatcher.compare(s, CUT + " )", one("vavava")));
         assertEquals(CoverMatcher.STARTS_ALIKE, CoverMatcher.compare(s, CUT + " ) live", one("vavava")));
         assertEquals(CoverMatcher.NO, CoverMatcher.compare(s, CUT + " ) live", one("someone")));
+    }
+
+    @Test
+    public void theSeriesASongIsFromDoesNotMatter() {
+        Song s = Song.of(CUT_IN_SOURCE, "Jeff Satur");
+        assertEquals(CoverMatcher.SAME, CoverMatcher.compare(s, "แค่เธอ (Why Don't You Stay)", one("Jeff Satur")));
+        assertEquals(CoverMatcher.SAME, CoverMatcher.compare(s,
+                "แค่เธอ (Why Don’t You Stay) [From KinnPorsche The Series]", one("Jeff Satur")));
+        assertEquals(CoverMatcher.NO, CoverMatcher.compare(s,
+                "แค่เธอ (Why Don't You Stay) [World Tour Version]", one("Jeff Satur")));
+        assertEquals("song", CoverMatcher.key("Song (เพลงประกอบละคร ก)"));
+    }
+
+    @Test
+    public void songsLeftForLaterSurviveARestart() throws IOException {
+        File file = new File(folder.getRoot(), "later.txt");
+        Later later = new Later(file);
+        assertNull(later.next());
+        later.add(Song.of("ก", "A"));
+        later.add(Song.of("ข", "B"));
+        later.add(Song.of("ก", "A"));
+        later = new Later(file);
+        assertEquals("ก", later.next().title);
+        later.toTheBack(later.next());
+        assertEquals("ข", later.next().title);
+        later.remove(later.next());
+        assertEquals("ก", new Later(file).next().title);
+        later.remove(later.next());
+        assertNull(new Later(file).next());
     }
 
     @Test
@@ -139,21 +177,32 @@ public class PlayerTest {
                 CoverMatcher.query(Song.of("This OR That?", "A) \"B*C* -")));
     }
 
-    @Test
-    public void greyCoverKeepsTheDefaultLight() {
-        int[] grey = new int[100];
-        Arrays.fill(grey, 0xff808080);
-        assertEquals(Accent.DEFAULT, Accent.of(grey));
+    private static int[] plain(int colour) {
+        int[] cover = new int[48 * 48];
+        Arrays.fill(cover, colour);
+        return Backdrop.of(cover, 48);
     }
 
     @Test
-    public void lightTakesTheCoversColourAndIsBright() {
-        int[] red = new int[100];
-        Arrays.fill(red, 0xff901010);
-        red[0] = 0xff0000ff;
-        int c = Accent.of(red);
-        assertEquals(255, c >> 16 & 255);
-        assertTrue((c >> 8 & 255) < 140 && (c & 255) < 140);
-        assertEquals(255, c >>> 24);
+    public void whiteTextStaysReadableOnAWhiteCover() {
+        for (int c : plain(0xffffffff)) assertTrue((c & 255) <= 88 && c >>> 24 == 255);
+    }
+
+    @Test
+    public void backdropKeepsTheCoversColourAndGetsDarkerDownwards() {
+        int[] red = plain(0xffa02010);
+        int top = red[0], bottom = red[red.length - 1];
+        assertTrue((top >> 16 & 255) > 3 * (top >> 8 & 255));
+        assertTrue((top >> 16 & 255) > (bottom >> 16 & 255));
+    }
+
+    @Test
+    public void backdropFollowsTheCoversSides() {
+        int[] half = new int[48 * 48];
+        for (int i = 0; i < half.length; i++) half[i] = i % 48 < 24 ? 0xff0000ff : 0xffff0000;
+        int[] out = Backdrop.of(half, 48);
+        assertTrue((out[0] & 255) > (out[0] >> 16 & 255));
+        int right = out[Backdrop.WIDTH - 1];
+        assertTrue((right >> 16 & 255) > (right & 255));
     }
 }

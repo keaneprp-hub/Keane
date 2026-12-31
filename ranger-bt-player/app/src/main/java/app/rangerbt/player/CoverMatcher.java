@@ -14,6 +14,9 @@ final class CoverMatcher {
     /** What video titles carry and song titles do not. */
     private static final Pattern VIDEO_BRACKET =
             Pattern.compile("[(\\[]\\s*(official\\b[^)\\]]*|mv|m/v|lyrics?( video)?)\\s*([)\\]]|$)");
+    /** Which series or film a song is from. Shops add it, MusicBrainz mostly does not. */
+    private static final Pattern SOURCE_BRACKET = Pattern.compile(
+            "[(\\[]\\s*(from\\b|ost\\b|original (motion picture )?soundtrack|เพลงประกอบ|เพลงจาก)[^)\\]]*([)\\]]|$)");
     private static final Pattern FEAT_TAIL = Pattern.compile("\\s(feat|ft|featuring)\\b.*$");
     private static final Pattern ARTIST_SPLIT = Pattern.compile("\\s*(,|&|;|/|\\sx\\s|\\sand\\s)\\s*");
     // Marks (\p{M}) are kept: Thai vowels and tone marks change the word.
@@ -52,7 +55,9 @@ final class CoverMatcher {
         for (String artist : foundArtists) same |= sameArtist(song.artist, artist);
         if (!same) return NO;
         if (t.equals(f)) return SAME;
-        return Song.isCut(song.title) && f.startsWith(t) ? STARTS_ALIKE : NO;
+        // When the cut fell in a part that key() leaves out, the rest of the title is whole.
+        boolean open = Song.isCut(song.title) && t.equals(NOISE.matcher(fold(song.title)).replaceAll(""));
+        return open && f.startsWith(t) ? STARTS_ALIKE : NO;
     }
 
     private static boolean sameArtist(String a, String b) {
@@ -83,7 +88,10 @@ final class CoverMatcher {
 
     /** Lower case, without the parts that differ between shops for the same song. */
     private static String plain(String s) {
-        String t = VIDEO_BRACKET.matcher(FEAT_BRACKET.matcher(fold(s)).replaceAll(" ")).replaceAll(" ");
+        String t = fold(s);
+        for (Pattern bracket : new Pattern[]{FEAT_BRACKET, VIDEO_BRACKET, SOURCE_BRACKET}) {
+            t = bracket.matcher(t).replaceAll(" ");
+        }
         return FEAT_TAIL.matcher(t).replaceAll("");
     }
 }
