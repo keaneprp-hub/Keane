@@ -156,22 +156,26 @@ final class CoverServer {
         c.setRequestProperty("User-Agent", USER_AGENT);
         c.setConnectTimeout(TIMEOUT_MS);
         c.setReadTimeout(TIMEOUT_MS);
-        try {
-            int code = c.getResponseCode();
-            if (code == 404) throw new FileNotFoundException(url);
-            if (code == 503) throw new Busy();
-            if (code != 200) throw new IOException("HTTP " + code);
-            try (InputStream in = c.getInputStream()) {
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buffer = new byte[8192];
-                for (int n; (n = in.read(buffer)) > 0; ) {
-                    out.write(buffer, 0, n);
-                    if (out.size() > MAX_BYTES) throw new IOException("too large");
-                }
-                return out.toByteArray();
+        int code = c.getResponseCode();
+        // Every answer is read to its end, so that the next question can use the same connection. Opening
+        // a new one moves far more data than the question, over the radio band that carries the music.
+        byte[] body = read(code < 400 ? c.getInputStream() : c.getErrorStream());
+        if (code == 404) throw new FileNotFoundException(url);
+        if (code == 503) throw new Busy();
+        if (code != 200) throw new IOException("HTTP " + code);
+        return body;
+    }
+
+    private static byte[] read(InputStream stream) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (stream == null) return out.toByteArray();
+        try (InputStream in = stream) {
+            byte[] buffer = new byte[8192];
+            for (int n; (n = in.read(buffer)) > 0; ) {
+                out.write(buffer, 0, n);
+                if (out.size() > MAX_BYTES) throw new IOException("too large");
             }
-        } finally {
-            c.disconnect();
         }
+        return out.toByteArray();
     }
 }

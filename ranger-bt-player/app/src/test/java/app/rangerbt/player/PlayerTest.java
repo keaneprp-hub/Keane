@@ -179,7 +179,11 @@ public class PlayerTest {
 
     @Test
     public void cutThaiTitleIsSearchedByItsBeginning() {
-        Song s = heard("Tattoo Colour", "ขอให้เราทั้งคู่โ\ufffd");
+        // As shown in the car: the unit turns the broken letter into a question mark.
+        Song s = heard("Tattoo Colour", "ขอให้เราทั้งคู่โ?");
+        assertEquals("ขอให้เราทั้งคู่โ", s.title);
+        assertTrue(Song.isCut(s.title));
+        assertEquals("ไหนล่ะ?", heard("A", "ไหนล่ะ?").title);
         assertEquals("recording:(ขอให้เราทั้งคู่โ*) AND artist:(tattoo colour)", CoverMatcher.query(s));
         assertEquals(CoverMatcher.STARTS_ALIKE, CoverMatcher.compare(s,
                 "ขอให้เราทั้งคู่โชคดี (Good Luck to The Both of Us)", one("Tattoo Colour")));

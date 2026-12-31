@@ -38,10 +38,13 @@ final class Song {
         return bytes >= LIMIT - 3 && bytes <= LIMIT;
     }
 
-    /** Drops the broken letter that a cut can leave at the end. */
+    /** Drops the broken letter that a cut can leave at the end. This unit turns it into question marks. */
     private static String clean(String s) {
         int end = s.length();
         while (end > 0 && s.charAt(end - 1) == '\ufffd') end--;
+        int letters = end;
+        while (letters > 0 && s.charAt(letters - 1) == '?') letters--;
+        if (isCut(s) && letters > 0 && s.charAt(letters - 1) > 127) end = letters;
         return s.substring(0, end).trim();
     }
 
