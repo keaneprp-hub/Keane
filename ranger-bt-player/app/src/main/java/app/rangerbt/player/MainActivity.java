@@ -34,7 +34,7 @@ public final class MainActivity extends Activity {
     private TextView source;
     private View phone, previous, playPause, next, connect;
     private Marquee title, artist;
-    private TextBlock noCover, waiting, help;
+    private TextBlock waiting, help;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -80,8 +80,6 @@ public final class MainActivity extends Activity {
             cover.setScaleType(ImageView.ScaleType.CENTER);
             cover.setImageResource(playing ? R.drawable.ic_note : R.drawable.ic_bluetooth);
         }
-        visible(noCover, playing && c == null && app.noCover != 0);
-        if (app.noCover != 0) noCover.set(getString(app.noCover));
         if (!playing) {
             help.set(app.problem == null ? getString(R.string.waiting_help) : getString(R.string.no_link, app.problem));
             return;
@@ -131,9 +129,6 @@ public final class MainActivity extends Activity {
         cover.setElevation(12);
         cover.setContentDescription(getString(R.string.cover));
 
-        f.addView(noCover = new TextBlock(this, COVER - 32, regular, DIM, 1.4f, 22));
-        noCover.setElevation(cover.getElevation());
-
         f.addView(source = label(R.string.source, 24, DIM, regular));
         source.setGravity(Gravity.CENTER);
         f.addView(phone = phoneButton());
@@ -157,7 +152,6 @@ public final class MainActivity extends Activity {
         int x = (w - Stage.WIDTH) / 2, y = (h - COVER) / 2;
         Stage.at(backdrop, 0, 0, w, h);
         Stage.at(cover, x + EDGE, y, COVER, COVER);
-        Stage.at(noCover, x + EDGE + 16, y, COVER - 32, COVER - 20);
         // Centred, because the unit's floating button sits in the corner.
         Stage.at(source, x + EDGE, y - 72, COVER, 48);
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, PHONE_H, Gravity.END);

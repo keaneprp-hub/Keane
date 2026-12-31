@@ -22,8 +22,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-
-import javax.net.ssl.SSLHandshakeException;
+import java.util.function.BiConsumer;
 
 /** Finds a cover: first among those saved on the unit, then on the net. A found one is kept for next time. */
 final class Covers {
@@ -33,17 +32,10 @@ final class Covers {
     /** The wait before asking again doubles from the first to the second, but stays short for a busy server. */
     private static final long FIRST_RETRY_MS = 2_000, LAST_RETRY_MS = 60_000, BUSY_RETRY_MS = 2_000;
 
-    /** Told on the main thread, and only about the song that plays. */
-    interface Listener {
-        void found(Cover cover);
-
-        /** Why there is no cover so far, as a string resource. */
-        void notYet(int why);
-    }
-
     private final File folder;
     private final ConnectivityManager connectivity;
-    private final Listener listener;
+    /** Told on the main thread, and only about the song that plays. */
+    private final BiConsumer<Song, Cover> onCover;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable retry = this::next;
@@ -56,8 +48,8 @@ final class Covers {
     private volatile Song wanted;
     private long retryDelay = FIRST_RETRY_MS;
 
-    Covers(Context context, Listener listener) {
-        this.listener = listener;
+    Covers(Context context, BiConsumer<Song, Cover> onCover) {
+        this.onCover = onCover;
         folder = new File(context.getFilesDir(), "covers");
         later = new Later(new File(context.getFilesDir(), "later.txt"));
         connectivity = context.getSystemService(ConnectivityManager.class);
@@ -96,10 +88,7 @@ final class Covers {
             try {
                 if (now) {
                     Cover cover = find(song);
-                    tell(song, () -> {
-                        if (cover != null) listener.found(cover);
-                        else listener.notYet(R.string.cover_none);
-                    });
+                    if (cover != null) deliver(song, cover);
                     settled = song;
                 } else if (!image(name(song)).exists()) {
                     find(song);
@@ -108,8 +97,6 @@ final class Covers {
                 main.post(retry);
             } catch (IOException e) {
                 Log.i(TAG, "no cover yet: " + e);
-                int why = why(e);
-                tell(song, () -> listener.notYet(why));
                 if (now) later.add(song);
                 else later.toTheBack(song);
                 main.post(() -> waitAndRetry(e instanceof CoverServer.Busy ? BUSY_RETRY_MS : LAST_RETRY_MS));
@@ -141,17 +128,10 @@ final class Covers {
         return load(name);
     }
 
-    private void tell(Song song, Runnable news) {
+    private void deliver(Song song, Cover cover) {
         main.post(() -> {
-            if (song == wanted) news.run();
+            if (song == wanted) onCover.accept(song, cover);
         });
-    }
-
-    private int why(IOException e) {
-        if (connectivity.getActiveNetwork() == null) return R.string.cover_offline;
-        if (e instanceof CoverServer.Busy) return R.string.cover_busy;
-        // Certificates are only valid at the right date.
-        return e instanceof SSLHandshakeException ? R.string.cover_clock : R.string.cover_no_answer;
     }
 
     // ---- Saved covers ----

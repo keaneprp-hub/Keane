@@ -10,12 +10,6 @@
     <string name="waiting">รอเพลงจากมือถือ</string>
     <string name="waiting_help">เปิด Bluetooth ที่มือถือ แล้วกดเล่นเพลง\nถ้าเพลงเล่นอยู่แล้ว ให้ข้ามเพลง 1 ครั้ง</string>
     <string name="connect">เชื่อมต่อมือถือ</string>
-    <string name="cover_searching">กำลังหาปก</string>
-    <string name="cover_busy">ฐานข้อมูลปกไม่ว่าง\nกำลังลองใหม่</string>
-    <string name="cover_offline">ไม่มีเน็ต\nจดไว้หาปกทีหลังแล้ว</string>
-    <string name="cover_no_answer">เน็ตไม่ตอบ\nกำลังลองใหม่</string>
-    <string name="cover_clock">ต่อเน็ตไม่สำเร็จ\nลองเช็กวันที่และเวลาของจอ</string>
-    <string name="cover_none">ไม่มีปกในฐานข้อมูล</string>
     <string name="unnamed">ไม่มีชื่อเพลง</string>
     <string name="unnamed_help">แอปในมือถือไม่ได้ส่งชื่อมา</string>
     <string name="no_link">อ่านชื่อเพลงจากจอไม่ได้\n%1$s</string>
