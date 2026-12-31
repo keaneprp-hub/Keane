@@ -31,7 +31,7 @@ final class DeviceInfo {
         d.getSize(usable);
         PackageInfo web = WebView.getCurrentWebViewPackage();
         ActivityManager am = c.getSystemService(ActivityManager.class);
-        return "จอจริง " + real.widthPixels + "×" + real.heightPixels
+        return "แอปทดสอบ " + version(c) + "\nจอจริง " + real.widthPixels + "×" + real.heightPixels
                 + ", ใช้ได้ " + usable.x + "×" + usable.y
                 + "\ndensity " + real.densityDpi + " dpi (×" + real.density + ")"
                 + "\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
@@ -39,6 +39,14 @@ final class DeviceInfo {
                 + "\nWebView " + (web == null ? "ไม่มี" : web.versionName)
                 // Android 8.1 refuses notification access on low-RAM builds.
                 + "\nโหมดแรมต่ำ " + (am.isLowRamDevice() ? "ใช่ (อนุญาตการแจ้งเตือนไม่ได้)" : "ไม่ใช่");
+    }
+
+    private static String version(Context c) {
+        try {
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "?";
+        }
     }
 
     /** Shows whether the phone is connected through Android itself or a separate vendor module. */

@@ -8,3 +8,4 @@ local.properties
 *.jks
 *.apk
 *.log
+bt-app-info*

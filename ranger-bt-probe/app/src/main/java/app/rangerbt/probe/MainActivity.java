@@ -3,6 +3,7 @@ package app.rangerbt.probe;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -28,6 +29,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.IOException;
 import java.util.List;
 
 /** The single screen. Everything is sized from a 1024x600 design, whatever density the unit reports. */
@@ -47,7 +49,7 @@ public final class MainActivity extends Activity {
 
     private ImageView art;
     private TextView source, title, artist, times, method, action;
-    private TextView checks, sessions, events, bluetooth, apps, screen;
+    private TextView checks, sessions, events, vendor, bluetooth, apps, screen;
 
     private Track current;
     private MediaProbe.Reading target;
@@ -124,6 +126,7 @@ public final class MainActivity extends Activity {
         renderSessions(readings, notes);
         renderEvents();
         set(bluetooth, DeviceInfo.bluetooth(this));
+        set(vendor, VendorApp.summary(this) + "\nกำลังเฝ้าฟัง " + broadcasts.watchedCount() + " ชื่อ");
     }
 
     private static boolean isBluetooth(MediaProbe.Reading r) {
@@ -141,6 +144,7 @@ public final class MainActivity extends Activity {
     private Track pickTrack(List<MediaProbe.Reading> all, List<Track> notes) {
         for (MediaProbe.Reading r : all) if (isBluetooth(r) && r.track.hasTitle()) return r.track;
         if (broadcasts.avrcp.hasTitle()) return broadcasts.avrcp;
+        if (broadcasts.vendor.hasTitle()) return broadcasts.vendor;
         if (target != null && target.track.hasTitle()) return target.track;
         if (broadcasts.music.hasTitle()) return broadcasts.music;
         return notes.isEmpty() ? null : notes.get(0);
@@ -179,9 +183,11 @@ public final class MainActivity extends Activity {
         }
         boolean timedOut = SystemClock.elapsedRealtime() - pendingSince > CONTROL_WAIT_MS;
         if (!changed && !timedOut) return;
-        controlStatus[pendingCommand] = changed ? PASS : songBefore.isEmpty() ? BY_EAR : NO_RESPONSE;
+        // Without a song, or without a play state, there is nothing to compare: the owner has to listen.
+        boolean blind = songBefore.isEmpty() || pendingCommand == MediaProbe.PLAY_PAUSE && stateBefore == -1;
+        controlStatus[pendingCommand] = changed ? PASS : blind ? BY_EAR : NO_RESPONSE;
         set(action, COMMAND_NAMES[pendingCommand] + ": " + (changed ? "ข้อมูลเพลงเปลี่ยนตามคำสั่ง"
-                : songBefore.isEmpty() ? "ไม่มีข้อมูลเพลงให้ตรวจ ฟังว่าเพลงเปลี่ยนไหม"
+                : blind ? "ไม่มีข้อมูลให้ตรวจ ฟังว่าเพลงเปลี่ยนไหม"
                 : "ข้อมูลเพลงไม่เปลี่ยน ฟังว่าเพลงเปลี่ยนไหม"));
         pendingCommand = -1;
     }
@@ -226,6 +232,27 @@ public final class MainActivity extends Activity {
             set(action, (sample ? "[เพลงตัวอย่าง] " : "") + r.message);
             if (!isDestroyed()) refresh();
         });
+    }
+
+    private void openStockBluetooth() {
+        Intent i = getPackageManager().getLaunchIntentForPackage(VendorApp.PKG);
+        if (i == null) set(action, "ไม่พบแอป Bluetooth เดิม (" + VendorApp.PKG + ")");
+        else startActivity(i);
+    }
+
+    private void exportVendorApp() {
+        set(action, "กำลังเก็บข้อมูล");
+        Context app = getApplicationContext();
+        new Thread(() -> {
+            String result;
+            try {
+                result = "เก็บแล้ว:\n" + TextUtils.join("\n", VendorApp.export(app));
+            } catch (IOException | RuntimeException e) {
+                result = "เก็บไม่ได้: " + e.getMessage();
+            }
+            String message = result;
+            handler.post(() -> set(action, message));
+        }, "export").start();
     }
 
     // ---- Rendering ----
@@ -317,6 +344,7 @@ public final class MainActivity extends Activity {
         checks = section(list, "ผลทดสอบ");
         sessions = section(list, "เพลงที่ระบบเห็น");
         events = section(list, "broadcast ที่ได้รับ (ล่าสุดอยู่บน)");
+        vendor = section(list, "ช่องทางของผู้ผลิตจอ");
         bluetooth = section(list, "Bluetooth ของจอ");
         apps = section(list, "แอป Bluetooth / TLink / ZLink");
         screen = section(list, "ข้อมูลจอ");
@@ -334,7 +362,7 @@ public final class MainActivity extends Activity {
         art.setScaleType(ImageView.ScaleType.CENTER_CROP);
         art.setBackground(rounded(0xff1c2f36));
         art.setClipToOutline(true);
-        top.addView(art, new LinearLayout.LayoutParams(px(150), px(150)));
+        top.addView(art, new LinearLayout.LayoutParams(px(120), px(120)));
         LinearLayout words = column();
         words.setPadding(px(16), 0, 0, 0);
         title = text(30, TEXT, 2);
@@ -350,19 +378,22 @@ public final class MainActivity extends Activity {
         left.addView(times, spaced(8));
         left.addView(source, spaced(2));
 
-        LinearLayout controls = row(left, 10, 76);
+        LinearLayout controls = row(left, 8, 72);
         for (int i = 0; i < 3; i++) {
             int command = i;
             button(controls, COMMAND_NAMES[i], true, v -> press(command));
         }
-        LinearLayout second = row(left, 10, 60);
+        LinearLayout second = row(left, 8, 52);
         method = button(second, methodLabel(), false, v -> toggleMethod());
         button(second, "ค้นรูปปก", false, v -> searchCover());
-        LinearLayout third = row(left, 10, 60);
+        LinearLayout third = row(left, 8, 52);
         button(third, "อนุญาตการแจ้งเตือน", false, v -> openNotificationAccess());
         button(third, "ช่องทางสำรอง", false, v -> tryBrowser());
+        LinearLayout fourth = row(left, 8, 52);
+        button(fourth, "เปิดหน้า BT เดิม", false, v -> openStockBluetooth());
+        button(fourth, "เก็บข้อมูลแอป BT", false, v -> exportVendorApp());
 
-        action = text(19, ACCENT, 4);
+        action = text(17, ACCENT, 5);
         left.addView(action, spaced(8));
         return left;
     }
