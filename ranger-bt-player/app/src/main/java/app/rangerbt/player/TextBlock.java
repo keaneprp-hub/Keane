@@ -11,63 +11,37 @@ import android.text.TextUtils;
 import android.view.View;
 
 /**
- * One text that always stays inside its width: it steps down through the sizes until it fits on one
- * line, then takes a second line, then ends in "…". Lines are centred and stack up from the bottom.
+ * One or two lines that always stay inside their width, centred at the bottom of the view.
  * Thai marks may reach past a line, which is why this is not a TextView: that would cut them off.
  */
 final class TextBlock extends View {
     private final TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
     private final int width;
-    private final int[] sizes;
-    private final int maxLines;
     private final float lineHeight;
     private String text = "";
     private String[] lines = {};
 
-    /**
-     * Sizes go from large to small. The second line is only used at the smallest one.
-     */
-    TextBlock(Context c, int width, Typeface face, int color, float lineHeight, int maxLines, int... sizes) {
+    TextBlock(Context c, int width, Typeface face, int color, float lineHeight, int size) {
         super(c);
         this.width = width;
+        this.lineHeight = lineHeight;
         paint.setTypeface(face);
         paint.setColor(color);
+        paint.setTextSize(size);
         paint.setTextAlign(Paint.Align.CENTER);
-        this.lineHeight = lineHeight;
-        this.maxLines = maxLines;
-        this.sizes = sizes;
     }
 
     void set(String s) {
         if (s.equals(text)) return;
         text = s;
         setContentDescription(s);
-        fit();
-        invalidate();
-    }
-
-    private void fit() {
-        lines = new String[0];
-        if (text.isEmpty()) return;
-        for (int size : sizes) {
-            paint.setTextSize(size);
-            if (paint.measureText(text) <= width) {
-                lines = new String[]{text};
-                return;
-            }
-        }
-        if (maxLines == 1) {
-            lines = new String[]{cut(text)};
-            return;
-        }
-        StaticLayout l = StaticLayout.Builder.obtain(text, 0, text.length(), paint, width)
+        StaticLayout l = StaticLayout.Builder.obtain(s, 0, s.length(), paint, width)
                 .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build();
         int first = l.getLineEnd(0);
-        lines = new String[]{text.substring(0, first).trim(), cut(text.substring(first).trim())};
-    }
-
-    private String cut(String s) {
-        return TextUtils.ellipsize(s, paint, width, TextUtils.TruncateAt.END).toString();
+        String rest = s.substring(first).trim();
+        lines = rest.isEmpty() ? new String[]{s} : new String[]{s.substring(0, first).trim(),
+                TextUtils.ellipsize(rest, paint, width, TextUtils.TruncateAt.END).toString()};
+        invalidate();
     }
 
     @Override

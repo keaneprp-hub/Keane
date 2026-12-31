@@ -177,6 +177,16 @@ public class PlayerTest {
                 CoverMatcher.query(Song.of("This OR That?", "A) \"B*C* -")));
     }
 
+    @Test
+    public void cutThaiTitleIsSearchedByItsBeginning() {
+        Song s = heard("Tattoo Colour", "ขอให้เราทั้งคู่โ\ufffd");
+        assertEquals("recording:(ขอให้เราทั้งคู่โ*) AND artist:(tattoo colour)", CoverMatcher.query(s));
+        assertEquals(CoverMatcher.STARTS_ALIKE, CoverMatcher.compare(s,
+                "ขอให้เราทั้งคู่โชคดี (Good Luck to The Both of Us)", one("Tattoo Colour")));
+        // The cut fell behind the title itself, so nothing is missing from it.
+        assertFalse(CoverMatcher.query(Song.of(CUT_IN_SOURCE, "Jeff Satur")).contains("*"));
+    }
+
     private static int[] plain(int colour) {
         int[] cover = new int[48 * 48];
         Arrays.fill(cover, colour);

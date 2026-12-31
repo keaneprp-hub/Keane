@@ -33,7 +33,8 @@ public final class MainActivity extends Activity {
     private ImageView backdrop, cover;
     private TextView source;
     private View phone, previous, playPause, next, connect;
-    private TextBlock title, artist, waiting, help;
+    private Marquee title, artist;
+    private TextBlock waiting, help;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -131,15 +132,15 @@ public final class MainActivity extends Activity {
         f.addView(source = label(R.string.source, 24, DIM, regular));
         source.setGravity(Gravity.CENTER_VERTICAL);
         f.addView(phone = phoneButton());
-        f.addView(title = new TextBlock(this, TEXT_W, medium, WHITE, 1.29f, 2, 60, 54, 48));
-        f.addView(artist = new TextBlock(this, TEXT_W, regular, DIM, 1.5f, 1, 32));
+        f.addView(title = new Marquee(this, TEXT_W, medium, WHITE, 1.29f, 60, 54));
+        f.addView(artist = new Marquee(this, TEXT_W, regular, DIM, 1.5f, 32));
         f.addView(previous = key(R.drawable.ic_previous, R.string.previous, UnitLink.PREVIOUS));
         f.addView(playPause = key(R.drawable.ic_play_pause, R.string.play_pause, UnitLink.PLAY_PAUSE));
         f.addView(next = key(R.drawable.ic_next, R.string.next, UnitLink.NEXT));
 
-        f.addView(waiting = new TextBlock(this, TEXT_W, medium, WHITE, 1.29f, 1, 48));
+        f.addView(waiting = new TextBlock(this, TEXT_W, medium, WHITE, 1.29f, 48));
         waiting.set(getString(R.string.waiting));
-        f.addView(help = new TextBlock(this, TEXT_W, regular, DIM, 44 / 28f, 2, 28));
+        f.addView(help = new TextBlock(this, TEXT_W, regular, DIM, 44 / 28f, 28));
         TextView button = label(R.string.connect, 32, 0xff111111, medium);
         button.setGravity(Gravity.CENTER);
         button.setBackground(pill(CONNECT_H, WHITE, 0xffc7c7cc));

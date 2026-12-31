@@ -27,8 +27,8 @@ final class CoverMatcher {
     private CoverMatcher() {}
 
     /**
-     * The search for a song. Any of the title's words may match, because a cut title ends in half a
-     * word; compare() then decides.
+     * The search for a song. Any of the title's words may match; compare() then decides. The last word
+     * of a cut text may go on. That matters most in Thai: a title without spaces is one word there.
      */
     static String query(Song song) {
         return "recording:(" + words(song.title) + ") AND artist:(" + words(song.artist) + ")";
@@ -40,10 +40,15 @@ final class CoverMatcher {
      */
     private static String words(String s) {
         StringBuilder out = new StringBuilder();
+        String last = "";
         for (String word : plain(s).split("\\s+")) {
             String w = EDGES.matcher(word).replaceAll("");
-            if (!w.isEmpty()) out.append(out.length() > 0 ? " " : "").append(INNER_MARK.matcher(w).replaceAll("\\\\$0"));
+            if (w.isEmpty()) continue;
+            out.append(out.length() > 0 ? " " : "").append(INNER_MARK.matcher(w).replaceAll("\\\\$0"));
+            last = w;
         }
+        // One or two letters begin too many words to be worth a search.
+        if (isOpen(s) && last.length() > 2) out.append('*');
         return out.toString();
     }
 
@@ -55,9 +60,12 @@ final class CoverMatcher {
         for (String artist : foundArtists) same |= sameArtist(song.artist, artist);
         if (!same) return NO;
         if (t.equals(f)) return SAME;
-        // When the cut fell in a part that key() leaves out, the rest of the title is whole.
-        boolean open = Song.isCut(song.title) && t.equals(NOISE.matcher(fold(song.title)).replaceAll(""));
-        return open && f.startsWith(t) ? STARTS_ALIKE : NO;
+        return isOpen(song.title) && f.startsWith(t) ? STARTS_ALIKE : NO;
+    }
+
+    /** Whether the end is missing. When the cut fell in a part that key() leaves out, the rest is whole. */
+    private static boolean isOpen(String s) {
+        return Song.isCut(s) && key(s).equals(NOISE.matcher(fold(s)).replaceAll(""));
     }
 
     private static boolean sameArtist(String a, String b) {

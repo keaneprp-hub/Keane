@@ -30,6 +30,7 @@ public class TWUtil {
             {"วาดไว้ (recall)", "BOWKYLION"},
             // As the car sent it: cut at 48 bytes.
             {"เทศกาลลำพัง ( outside mode", "vavava"},
+            {"ขอให้เราทั้งคู่โ\ufffd", "Tattoo Colour"},
             {"1-100", "Tattoo Colour-#Fitness Pop"},
             {"แค่เธอ (Why Don't You Stay) [From Kin", "Jeff Satur"},
             {"A very long song title that has to be cut before i", "Somebody feat. Somebody Else"},
