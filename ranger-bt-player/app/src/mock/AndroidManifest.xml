@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- adb shell am broadcast -n app.rangerbt.player.mock/android.tw.john.SkipOnPhone -->
+        <receiver android:name="android.tw.john.SkipOnPhone" android:exported="true" />
+    </application>
+</manifest>

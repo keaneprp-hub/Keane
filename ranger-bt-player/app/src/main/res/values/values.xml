@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">เพลง BT</string>
+    <string name="source">Bluetooth</string>
+    <string name="phone">โทรศัพท์</string>
+    <string name="previous">เพลงก่อนหน้า</string>
+    <string name="play_pause">เล่นหรือหยุดเพลง</string>
+    <string name="next">เพลงถัดไป</string>
+    <string name="cover">รูปปก</string>
+    <string name="waiting">รอเพลงจากมือถือ</string>
+    <string name="waiting_help">เปิด Bluetooth ที่มือถือ แล้วกดเล่นเพลง\nหน้านี้จะเปลี่ยนเป็นหน้าเพลงเอง</string>
+    <string name="waiting_already">ถ้าเพลงเล่นอยู่แล้ว ให้ข้ามเพลง 1 ครั้ง</string>
+    <string name="connect">เชื่อมต่อมือถือ</string>
+    <string name="unnamed">ไม่มีชื่อเพลง</string>
+    <string name="unnamed_help">แอปในมือถือไม่ได้ส่งชื่อมา</string>
+    <string name="no_link">อ่านชื่อเพลงจากจอไม่ได้: %1$s</string>
+    <string name="not_sent">สั่งเพลงไม่ได้: %1$s</string>
+    <string name="no_stock_app">ไม่พบหน้า Bluetooth เดิมของจอ</string>
+    <string name="listening">พร้อมรับชื่อเพลงจากจอ</string>
+
+    <style name="PlayerTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/base</item>
+        <item name="android:colorAccent">#7fe3f0</item>
+    </style>
+    <color name="base">#0a0b0c</color>
+</resources>
