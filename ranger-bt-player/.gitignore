@@ -9,3 +9,7 @@ local.properties
 *.apk
 *.log
 bt-app-info*
+# Album art and the list of artists for the cover pack.
+covers/
+covers.cache/
+artists.txt

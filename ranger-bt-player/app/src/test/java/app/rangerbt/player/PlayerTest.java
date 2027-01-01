@@ -115,7 +115,7 @@ public class PlayerTest {
     public void cutTitleMatchesTheWholeOne() {
         Song s = Song.of(CUT, "vavava");
         assertEquals(CoverMatcher.SAME, CoverMatcher.compare(s, CUT + " )", one("vavava")));
-        assertEquals(CoverMatcher.STARTS_ALIKE, CoverMatcher.compare(s, CUT + " ) live", one("vavava")));
+        assertEquals(CoverMatcher.ALIKE, CoverMatcher.compare(s, CUT + " ) live", one("vavava")));
         assertEquals(CoverMatcher.NO, CoverMatcher.compare(s, CUT + " ) live", one("someone")));
     }
 
@@ -178,6 +178,19 @@ public class PlayerTest {
     }
 
     @Test
+    public void englishNameBehindAThaiTitleMayBeMissing() {
+        Song thai = Song.of("โอกาสสุดท้าย", "A");
+        assertEquals(CoverMatcher.ALIKE, CoverMatcher.compare(thai, "โอกาสสุดท้าย (Last Chance)", one("A")));
+        assertEquals(CoverMatcher.ALIKE, CoverMatcher.compare(Song.of("โอกาสสุดท้าย (Last Chance)", "A"), "โอกาสสุดท้าย", one("A")));
+        assertEquals(CoverMatcher.ALIKE, CoverMatcher.compare(Song.of("โอกาสสุดท้าย (Last Ch", "A"), "โอกาสสุดท้าย", one("A")));
+        assertEquals(CoverMatcher.NO, CoverMatcher.compare(Song.of("รัก (Love)", "A"), "รัก (Hate)", one("A")));
+        assertEquals(CoverMatcher.NO, CoverMatcher.compare(thai, "โอกาสสุดท้าย (Live in Bangkok)", one("A")));
+        assertEquals(CoverMatcher.NO, CoverMatcher.compare(thai, "โอกาสสุดท้าย (Acoustic Version)", one("A")));
+        assertEquals(CoverMatcher.NO, CoverMatcher.compare(thai, "โอกาสสุดท้าย (ภาค 2)", one("A")));
+        assertEquals(CoverMatcher.NO, CoverMatcher.compare(Song.of("Stay", "A"), "Stay (Away)", one("A")));
+    }
+
+    @Test
     public void cutThaiTitleIsSearchedByItsBeginning() {
         // As shown in the car: the unit turns the broken letter into a question mark.
         Song s = heard("Tattoo Colour", "ขอให้เราทั้งคู่โ?");
@@ -185,7 +198,7 @@ public class PlayerTest {
         assertTrue(Song.isCut(s.title));
         assertEquals("ไหนล่ะ?", heard("A", "ไหนล่ะ?").title);
         assertEquals("recording:(ขอให้เราทั้งคู่โ*) AND artist:(tattoo colour)", CoverMatcher.query(s));
-        assertEquals(CoverMatcher.STARTS_ALIKE, CoverMatcher.compare(s,
+        assertEquals(CoverMatcher.ALIKE, CoverMatcher.compare(s,
                 "ขอให้เราทั้งคู่โชคดี (Good Luck to The Both of Us)", one("Tattoo Colour")));
         // The cut fell behind the title itself, so nothing is missing from it.
         assertFalse(CoverMatcher.query(Song.of(CUT_IN_SOURCE, "Jeff Satur")).contains("*"));

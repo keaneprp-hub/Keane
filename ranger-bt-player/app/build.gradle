@@ -6,6 +6,9 @@ plugins { id 'com.android.application' }
 def keystorePath = providers.gradleProperty('rangerKeystore')
         .orElse(providers.environmentVariable('RANGER_KEYSTORE')).getOrNull()
 
+// Folder with the covers that go into the APK, made by tools/make_pack.py. Optional.
+def coverPack = providers.gradleProperty('coverPack').getOrNull()
+
 android {
     namespace 'app.rangerbt.player'
     compileSdk 27
@@ -14,12 +17,13 @@ android {
         applicationId 'app.rangerbt.player'
         minSdk 26
         targetSdk 27
-        versionCode 7
-        versionName '1.6'
+        versionCode 8
+        versionName '1.7'
         // Where songs are looked up, and where their covers come from.
         buildConfigField 'String', 'SONG_SERVER', '"https://musicbrainz.org"'
         buildConfigField 'String', 'COVER_SERVER', '"https://coverartarchive.org"'
     }
+    if (coverPack) sourceSets.main.assets.srcDir coverPack
     buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8

@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /** Strict title + artist comparison: a missing cover is better than a wrong one. */
 final class CoverMatcher {
-    static final int NO = 0, STARTS_ALIKE = 1, SAME = 2;
+    static final int NO = 0, ALIKE = 1, SAME = 2;
 
     private static final Pattern FEAT_BRACKET =
             Pattern.compile("[(\\[]\\s*(feat|ft|featuring)\\b[^)\\]]*([)\\]]|$)");
@@ -17,6 +17,14 @@ final class CoverMatcher {
     /** Which series or film a song is from. Shops add it, MusicBrainz mostly does not. */
     private static final Pattern SOURCE_BRACKET = Pattern.compile(
             "[(\\[]\\s*(from\\b|ost\\b|original (motion picture )?soundtrack|เพลงประกอบ|เพลงจาก)[^)\\]]*([)\\]]|$)");
+    /**
+     * The English name many Thai songs carry behind the Thai one, which one shop shows and the next does
+     * not. What tells two recordings of a song apart, like "(live)", is no such name and stays.
+     */
+    private static final Pattern ENGLISH_BRACKET = Pattern.compile("(?<=\\p{InThai}\\s{0,3})[(\\[]"
+            + "(?![^)\\]]*\\b(live|remix|mix|acoustic|version|ver|demo|instrumental|karaoke|backing|cover|session"
+            + "|new|edit|unplugged|reprise|remaster(ed)?|rerecorded|concert|piano|orchestra|part|pt)\\b)"
+            + "(?=[^)\\]]*[a-z])[^)\\]\\p{InThai}]*([)\\]]|$)");
     private static final Pattern FEAT_TAIL = Pattern.compile("\\s(feat|ft|featuring)\\b.*$");
     private static final Pattern ARTIST_SPLIT = Pattern.compile("\\s*(,|&|;|/|\\sx\\s|\\sand\\s)\\s*");
     // Marks (\p{M}) are kept: Thai vowels and tone marks change the word.
@@ -52,7 +60,10 @@ final class CoverMatcher {
         return out.toString();
     }
 
-    /** STARTS_ALIKE is only possible for a title the unit has cut: the rest of it is unknown. */
+    /**
+     * ALIKE: one of the titles lacks something. Either the unit has cut it and the rest is unknown, or
+     * only the other one carries an English name.
+     */
     static int compare(Song song, String foundTitle, List<String> foundArtists) {
         String t = key(song.title), f = key(foundTitle);
         if (t.isEmpty() || f.isEmpty()) return NO;
@@ -60,7 +71,8 @@ final class CoverMatcher {
         for (String artist : foundArtists) same |= sameArtist(song.artist, artist);
         if (!same) return NO;
         if (t.equals(f)) return SAME;
-        return isOpen(song.title) && f.startsWith(t) ? STARTS_ALIKE : NO;
+        if (isOpen(song.title) && f.startsWith(t)) return ALIKE;
+        return t.equals(thaiKey(foundTitle)) || f.equals(thaiKey(song.title)) ? ALIKE : NO;
     }
 
     /** Whether the end is missing. When the cut fell in a part that key() leaves out, the rest is whole. */
@@ -68,7 +80,7 @@ final class CoverMatcher {
         return Song.isCut(s) && key(s).equals(NOISE.matcher(fold(s)).replaceAll(""));
     }
 
-    private static boolean sameArtist(String a, String b) {
+    static boolean sameArtist(String a, String b) {
         String ka = key(a);
         String kb = key(b);
         if (ka.isEmpty() || kb.isEmpty()) return false;
@@ -92,6 +104,10 @@ final class CoverMatcher {
 
     static String key(String s) {
         return NOISE.matcher(plain(s)).replaceAll("");
+    }
+
+    private static String thaiKey(String s) {
+        return key(ENGLISH_BRACKET.matcher(plain(s)).replaceAll(" "));
     }
 
     /** Lower case, without the parts that differ between shops for the same song. */

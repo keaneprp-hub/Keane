@@ -15,6 +15,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -58,8 +59,8 @@ final class CoverServer {
         byte[] answer = get(BuildConfig.SONG_SERVER + "/ws/2/recording?fmt=json&limit=50&query="
                 + URLEncoder.encode(CoverMatcher.query(song), "UTF-8"));
         try {
-            List<Release> releases = releases(song,
-                    new JSONObject(new String(answer, StandardCharsets.UTF_8)).getJSONArray("recordings"));
+            List<Release> releases = releases(song, Collections.singletonList(
+                    new JSONObject(new String(answer, StandardCharsets.UTF_8)).getJSONArray("recordings")));
             for (Release r : releases) {
                 try {
                     return new Found(get(BuildConfig.COVER_SERVER + "/release-group/" + r.group + "/front-500"),
@@ -74,7 +75,7 @@ final class CoverServer {
         }
     }
 
-    private static final class Release {
+    static final class Release {
         /** Best first: rank, then date. */
         final String order;
         final String group;
@@ -88,14 +89,15 @@ final class CoverServer {
     }
 
     /**
-     * Where to look for the picture. Songs with the same title win. For a cut title, songs that only
-     * start alike count when they all agree on the rest; otherwise there is no telling which plays.
+     * Where to look for the picture. Songs with the same title win. Those with a title that is only
+     * alike count when they all agree on the rest; otherwise there is no telling which plays.
      */
-    private static List<Release> releases(Song song, JSONArray songs) throws JSONException {
+    static List<Release> releases(Song song, List<JSONArray> answers) throws JSONException {
         List<Release> same = new ArrayList<>(), alike = new ArrayList<>();
         boolean agree = true;
-        for (int i = 0; i < songs.length(); i++) {
-            JSONObject s = songs.getJSONObject(i);
+        List<JSONObject> songs = new ArrayList<>();
+        for (JSONArray a : answers) for (int i = 0; i < a.length(); i++) songs.add(a.getJSONObject(i));
+        for (JSONObject s : songs) {
             JSONArray releases = s.optJSONArray("releases");
             List<String> artists = artists(s);
             String title = s.optString("title");
@@ -111,7 +113,7 @@ final class CoverServer {
                 Release found = new Release(rank(group, !named.equals(title)), r.optString("date"),
                         group.getString("id"), named);
                 (match == CoverMatcher.SAME ? same : alike).add(found);
-                if (match == CoverMatcher.STARTS_ALIKE) {
+                if (match == CoverMatcher.ALIKE) {
                     agree &= CoverMatcher.key(alike.get(0).songTitle).equals(CoverMatcher.key(named));
                 }
             }
@@ -166,7 +168,7 @@ final class CoverServer {
         return body;
     }
 
-    private static byte[] read(InputStream stream) throws IOException {
+    static byte[] read(InputStream stream) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         if (stream == null) return out.toByteArray();
         try (InputStream in = stream) {
