@@ -22,10 +22,10 @@ public final class MainActivity extends Activity {
 
     // Where things stand in the drawing. The cover is centred in the height; the rest follows it.
     private static final int EDGE = 56, COVER = 328;
-    private static final int TEXT_X = EDGE + COVER + 48, TEXT_W = Stage.WIDTH - 40 - TEXT_X;
-    /** The texts end here, measured from the cover's upper edge. */
-    private static final int TEXT_H = 176;
-    private static final int KEY_W = 144, KEY_H = 120, CONNECT_H = 96;
+    private static final int TEXT_X = EDGE + COVER + 56, TEXT_W = Stage.WIDTH - 40 - TEXT_X;
+    /** The first button's middle is this far into the texts, so that its picture starts where they do. */
+    private static final int KEY_X = 30, KEY_STEP = 230, KEY_W = 168, KEY_H = 144;
+    private static final int CONNECT_W = 328, CONNECT_H = 88;
 
     private PlayerApp app;
     private Typeface regular, medium;
@@ -78,7 +78,7 @@ public final class MainActivity extends Activity {
         } else {
             cover.setScaleType(ImageView.ScaleType.CENTER);
             // A song with a name gets its picture in a moment, so an icon would only flash up.
-            cover.setImageResource(!playing ? R.drawable.ic_bluetooth : s.title == null ? R.drawable.ic_note : 0);
+            cover.setImageResource(!playing ? R.drawable.ic_arrow : s.title == null ? R.drawable.ic_note : 0);
         }
         if (!playing) {
             help.set(app.problem == null ? getString(R.string.waiting_help) : getString(R.string.no_link, app.problem));
@@ -117,16 +117,17 @@ public final class MainActivity extends Activity {
 
     private void build(FrameLayout f) {
         f.addView(backdrop = new ImageView(this));
-        backdrop.setBackgroundColor(Backdrop.PLAIN);
+        // What is seen while there is no cover.
+        backdrop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff32302e, 0xff1a1918}));
         backdrop.setScaleType(ImageView.ScaleType.FIT_XY);
 
         f.addView(cover = new ImageView(this));
         GradientDrawable empty = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff48484c, 0xff2f2f33});
-        empty.setCornerRadius(16);
+                new int[]{0xff45423f, 0xff2f2d2b});
+        empty.setCornerRadius(14);
         cover.setBackground(empty);
         cover.setClipToOutline(true);
-        cover.setElevation(12);
+        cover.setElevation(24);
         cover.setContentDescription(getString(R.string.cover));
 
         f.addView(title = new Marquee(this, TEXT_W, medium, WHITE, 1.29f, 60, 54));
@@ -135,10 +136,10 @@ public final class MainActivity extends Activity {
         f.addView(playPause = key(R.drawable.ic_play_pause, R.string.play_pause, UnitLink.PLAY_PAUSE));
         f.addView(next = key(R.drawable.ic_next, R.string.next, UnitLink.NEXT));
 
-        f.addView(waiting = new TextBlock(this, TEXT_W, medium, WHITE, 1.29f, 48));
+        f.addView(waiting = new TextBlock(this, TEXT_W, medium, WHITE, 1.29f, 52));
         waiting.set(getString(R.string.waiting));
         f.addView(help = new TextBlock(this, TEXT_W, regular, DIM, 44 / 28f, 28));
-        TextView button = label(R.string.connect, 32, 0xff111111, medium);
+        TextView button = label(R.string.connect, 30, 0xff111111, medium);
         button.setGravity(Gravity.CENTER);
         button.setBackground(pill(CONNECT_H, WHITE, 0xffc7c7cc));
         button.setOnClickListener(v -> openStockApp());
@@ -150,15 +151,15 @@ public final class MainActivity extends Activity {
         Stage.at(backdrop, 0, 0, w, h);
         Stage.at(cover, x + EDGE, y, COVER, COVER);
         // Every text stands on the bottom of its box.
-        Stage.at(title, x + TEXT_X, y, TEXT_W, TEXT_H - 52);
-        Stage.at(artist, x + TEXT_X, y, TEXT_W, TEXT_H);
-        Stage.at(waiting, x + TEXT_X, y, TEXT_W, 108);
-        Stage.at(help, x + TEXT_X, y, TEXT_W, 200);
-        int keyY = y + COVER - KEY_H, middle = x + TEXT_X + (TEXT_W - KEY_W) / 2, apart = (TEXT_W - KEY_W) / 2 - 24;
-        Stage.at(previous, middle - apart, keyY, KEY_W, KEY_H);
-        Stage.at(playPause, middle, keyY, KEY_W, KEY_H);
-        Stage.at(next, middle + apart, keyY, KEY_W, KEY_H);
-        Stage.at(connect, x + TEXT_X, y + COVER - CONNECT_H, TEXT_W, CONNECT_H);
+        Stage.at(title, x + TEXT_X, y, TEXT_W, 95);
+        Stage.at(artist, x + TEXT_X, y, TEXT_W, 146);
+        Stage.at(waiting, x + TEXT_X, y, TEXT_W, 90);
+        Stage.at(help, x + TEXT_X, y, TEXT_W, 184);
+        int keyX = x + TEXT_X + KEY_X - KEY_W / 2, keyY = y + 262 - KEY_H / 2;
+        Stage.at(previous, keyX, keyY, KEY_W, KEY_H);
+        Stage.at(playPause, keyX + KEY_STEP, keyY, KEY_W, KEY_H);
+        Stage.at(next, keyX + 2 * KEY_STEP, keyY, KEY_W, KEY_H);
+        Stage.at(connect, x + TEXT_X, y + COVER - CONNECT_H, CONNECT_W, CONNECT_H);
     }
 
     private View key(int icon, int name, int command) {

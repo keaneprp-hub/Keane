@@ -14,7 +14,7 @@ import android.view.View;
 import android.view.animation.LinearInterpolator;
 
 /**
- * One line of text, centred at the bottom of the view. It steps down through the sizes until it fits
+ * One line of text, on the left at the bottom of the view. It steps down through the sizes until it fits
  * the width. A text that never fits runs past instead, and fades at the edges. Before every round it
  * stands still, so that its beginning can be read at a glance.
  */
@@ -97,7 +97,7 @@ final class Marquee extends View {
         float step = paint.getTextSize() * lineHeight, height = getHeight();
         float y = height - (step + paint.ascent() + paint.descent()) / 2;
         if (round == 0) {
-            canvas.drawText(text, (width - paint.measureText(text)) / 2, y, paint);
+            canvas.drawText(text, 0, y, paint);
             return;
         }
         // On a layer of its own, so that the fade takes away only the text. Marks may reach past the line.

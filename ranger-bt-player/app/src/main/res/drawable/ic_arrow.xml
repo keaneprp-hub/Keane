@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="140dp" android:height="144dp" android:viewportWidth="72" android:viewportHeight="74">
+    <!-- The same arrow as in ic_launcher_front. -->
+    <group android:translateX="-22" android:translateY="-17">
+        <path android:fillColor="#ff8a2b" android:strokeColor="#ff8a2b" android:strokeWidth="7" android:strokeLineJoin="round"
+            android:pathData="M34,28L83,54L34,80L45,54Z" />
+    </group>
+</vector>

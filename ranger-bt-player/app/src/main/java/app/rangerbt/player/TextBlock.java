@@ -2,7 +2,6 @@ package app.rangerbt.player;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.text.Layout;
 import android.text.StaticLayout;
@@ -11,7 +10,7 @@ import android.text.TextUtils;
 import android.view.View;
 
 /**
- * One or two lines that always stay inside their width, centred at the bottom of the view.
+ * One or two lines that always stay inside their width, on the left at the bottom of the view.
  * Thai marks may reach past a line, which is why this is not a TextView: that would cut them off.
  */
 final class TextBlock extends View {
@@ -28,7 +27,6 @@ final class TextBlock extends View {
         paint.setTypeface(face);
         paint.setColor(color);
         paint.setTextSize(size);
-        paint.setTextAlign(Paint.Align.CENTER);
     }
 
     void set(String s) {
@@ -50,7 +48,7 @@ final class TextBlock extends View {
         float ascent = -paint.ascent(), descent = paint.descent();
         for (int i = 0; i < lines.length; i++) {
             float top = getHeight() - step * (lines.length - i);
-            canvas.drawText(lines[i], width / 2f, top + (step - ascent - descent) / 2 + ascent, paint);
+            canvas.drawText(lines[i], 0, top + (step - ascent - descent) / 2 + ascent, paint);
         }
     }
 }

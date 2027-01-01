@@ -19,5 +19,5 @@
         <item name="android:windowBackground">@color/base</item>
         <item name="android:colorAccent">#ff8a2b</item>
     </style>
-    <color name="base">#1c1c1e</color>
+    <color name="base">#262523</color>
 </resources>

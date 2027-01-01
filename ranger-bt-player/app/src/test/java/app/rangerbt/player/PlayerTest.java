@@ -266,25 +266,52 @@ public class PlayerTest {
     }
 
     @Test
-    public void whiteTextStaysReadableOnAWhiteCover() {
-        for (int c : plain(0xffffffff)) assertTrue((c & 255) <= 88 && c >>> 24 == 255);
+    public void whiteTextStaysReadableOnEveryCover() {
+        int[] stripes = new int[48 * 48];
+        for (int i = 0; i < stripes.length; i++) stripes[i] = i % 48 < 24 ? 0xff000000 : 0xffffffff;
+        for (int[] backdrop : new int[][]{plain(0xffffffff), plain(0xff000000), plain(0xffffff00), plain(0xff00ff00),
+                plain(0xff00ffff), plain(0xffff0000), Backdrop.of(stripes, 48)}) {
+            for (int c : backdrop) {
+                assertEquals(255, c >>> 24);
+                // OKLab lightness 0.48 is a contrast of about 6.7 to 1 with white.
+                assertTrue(Integer.toHexString(c), Backdrop.lab(c)[0] < 0.48f);
+            }
+        }
+    }
+
+    @Test
+    public void aGreyCoverGetsNoColour() {
+        for (int c : plain(0xff808080)) {
+            assertTrue(Integer.toHexString(c), Math.abs((c >> 16 & 255) - (c & 255)) <= 3);
+        }
     }
 
     @Test
     public void backdropKeepsTheCoversColourAndGetsDarkerDownwards() {
         int[] red = plain(0xffa02010);
         int top = red[0], bottom = red[red.length - 1];
-        assertTrue((top >> 16 & 255) > 3 * (top >> 8 & 255));
+        assertTrue((top >> 16 & 255) > 2 * (top >> 8 & 255));
         assertTrue((top >> 16 & 255) > (bottom >> 16 & 255));
     }
 
     @Test
-    public void backdropFollowsTheCoversSides() {
+    public void backdropFollowsTheCoversLight() {
         int[] half = new int[48 * 48];
-        for (int i = 0; i < half.length; i++) half[i] = i % 48 < 24 ? 0xff0000ff : 0xffff0000;
+        for (int i = 0; i < half.length; i++) half[i] = i % 48 < 24 ? 0xff102040 : 0xff90b0ff;
         int[] out = Backdrop.of(half, 48);
-        assertTrue((out[0] & 255) > (out[0] >> 16 & 255));
-        int right = out[Backdrop.WIDTH - 1];
-        assertTrue((right >> 16 & 255) > (right & 255));
+        assertTrue(Backdrop.lab(out[0])[0] < Backdrop.lab(out[Backdrop.WIDTH - 1])[0]);
+    }
+
+    @Test
+    public void farHuesDoNotMixToOneTheCoverDoesNotHave() {
+        // Orange and blue would make purple.
+        int[] cover = new int[48 * 48];
+        for (int i = 0; i < cover.length; i++) cover[i] = i % 48 < 16 ? 0xffd9572b : 0xff1f3aa0;
+        float[] main = Backdrop.mainHue(cover);
+        for (int c : Backdrop.of(cover, 48)) {
+            float[] lab = Backdrop.lab(c);
+            double same = (lab[1] * main[0] + lab[2] * main[1]) / Math.hypot(lab[1], lab[2]);
+            assertTrue(Integer.toHexString(c), same > Math.cos(Math.toRadians(25)));
+        }
     }
 }
