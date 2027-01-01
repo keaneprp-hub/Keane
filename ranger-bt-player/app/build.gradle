@@ -17,8 +17,8 @@ android {
         applicationId 'app.rangerbt.player'
         minSdk 26
         targetSdk 27
-        versionCode 8
-        versionName '1.7'
+        versionCode 9
+        versionName '1.8'
         // Where songs are looked up, and where their covers come from.
         buildConfigField 'String', 'SONG_SERVER', '"https://musicbrainz.org"'
         buildConfigField 'String', 'COVER_SERVER', '"https://coverartarchive.org"'
