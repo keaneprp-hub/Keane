@@ -5,6 +5,7 @@ import android.app.Application;
 /** Knows what is playing for as long as the process lives. Everything here runs on the main thread. */
 public final class PlayerApp extends Application {
     UnitLink link;
+    CoverWifi wifi;
     /** Null until the unit has announced one. */
     Song song;
     /** Of the current song, or null. */
@@ -18,7 +19,8 @@ public final class PlayerApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
-        covers = new Covers(this, this::coverFound);
+        wifi = new CoverWifi(this, this::changed);
+        covers = new Covers(this, this::coverFound, wifi::settled);
         link = new UnitLink(this::songAnnounced, this::linkChanged);
         link.listen();
     }

@@ -18,20 +18,21 @@ import android.widget.Toast;
 /** The single screen: the song that plays, or an invitation to play one. */
 public final class MainActivity extends Activity {
     private static final String STOCK_APP = "com.tw.bt";
-    private static final int WHITE = 0xffffffff, DIM = 0xb3ffffff, GLASS = 0x29ffffff, GLASS_PRESSED = 0x52ffffff;
+    private static final int WHITE = 0xffffffff, PRESSED = 0xffc7c7cc, BLACK = 0xff111111, DIM = 0xb3ffffff, GLASS = 0x29ffffff, GLASS_PRESSED = 0x52ffffff;
 
     // Where things stand in the drawing. The cover is centred in the height; the rest follows it.
     private static final int EDGE = 56, COVER = 328;
     private static final int TEXT_X = EDGE + COVER + 48, TEXT_W = Stage.WIDTH - 40 - TEXT_X;
     /** The texts end here, measured from the cover's upper edge. */
     private static final int TEXT_H = 176;
-    private static final int KEY_W = 144, KEY_H = 120, CONNECT_H = 96, PHONE_H = 56;
+    private static final int KEY_W = 144, KEY_H = 120, CONNECT_H = 96, PILL_H = 56, WIFI_W = 88;
 
     private PlayerApp app;
     private Typeface regular, medium;
 
     private ImageView backdrop, cover;
     private TextView source;
+    private ImageView wifi;
     private View phone, previous, playPause, next, connect;
     private Marquee title, artist;
     private TextBlock waiting, help;
@@ -70,8 +71,13 @@ public final class MainActivity extends Activity {
         Song s = app.song;
         Cover c = app.cover;
         boolean playing = s != null;
-        for (View v : new View[]{title, artist, source, phone, previous, playPause, next}) visible(v, playing);
+        for (View v : new View[]{title, artist, source, wifi, phone, previous, playPause, next}) visible(v, playing);
         for (View v : new View[]{waiting, help, connect}) visible(v, !playing);
+        boolean online = app.wifi.isOn();
+        wifi.setImageResource(online ? R.drawable.ic_wifi : R.drawable.ic_wifi_off);
+        wifi.setColorFilter(online ? BLACK : WHITE);
+        wifi.setBackground(online ? pill(PILL_H, WHITE, PRESSED) : pill(PILL_H, GLASS, GLASS_PRESSED));
+        wifi.setContentDescription(getString(online ? R.string.wifi_on : R.string.wifi_off));
         backdrop.setImageBitmap(c == null ? null : c.backdrop);
         if (c != null) {
             cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -131,6 +137,9 @@ public final class MainActivity extends Activity {
 
         f.addView(source = label(R.string.source, 24, DIM, regular));
         source.setGravity(Gravity.CENTER);
+        f.addView(wifi = new ImageView(this));
+        wifi.setScaleType(ImageView.ScaleType.CENTER);
+        wifi.setOnClickListener(v -> app.wifi.toggle());
         f.addView(phone = phoneButton());
         f.addView(title = new Marquee(this, TEXT_W, medium, WHITE, 1.29f, 60, 54));
         f.addView(artist = new Marquee(this, TEXT_W, regular, DIM, 1.5f, 32));
@@ -141,9 +150,9 @@ public final class MainActivity extends Activity {
         f.addView(waiting = new TextBlock(this, TEXT_W, medium, WHITE, 1.29f, 48));
         waiting.set(getString(R.string.waiting));
         f.addView(help = new TextBlock(this, TEXT_W, regular, DIM, 44 / 28f, 28));
-        TextView button = label(R.string.connect, 32, 0xff111111, medium);
+        TextView button = label(R.string.connect, 32, BLACK, medium);
         button.setGravity(Gravity.CENTER);
-        button.setBackground(pill(CONNECT_H, WHITE, 0xffc7c7cc));
+        button.setBackground(pill(CONNECT_H, WHITE, PRESSED));
         button.setOnClickListener(v -> openStockApp());
         f.addView(connect = button);
     }
@@ -154,10 +163,10 @@ public final class MainActivity extends Activity {
         Stage.at(cover, x + EDGE, y, COVER, COVER);
         // Centred, because the unit's floating button sits in the corner.
         Stage.at(source, x + EDGE, y - 72, COVER, 48);
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, PHONE_H, Gravity.END);
-        p.topMargin = y - 76;
-        p.rightMargin = x + 40;
-        phone.setLayoutParams(p);
+        phone.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int phoneW = phone.getMeasuredWidth(), phoneX = x + Stage.WIDTH - 40 - phoneW;
+        Stage.at(phone, phoneX, y - 76, phoneW, PILL_H);
+        Stage.at(wifi, phoneX - 16 - WIFI_W, y - 76, WIFI_W, PILL_H);
         // Every text stands on the bottom of its box.
         Stage.at(title, x + TEXT_X, y, TEXT_W, TEXT_H - 52);
         Stage.at(artist, x + TEXT_X, y, TEXT_W, TEXT_H);
@@ -188,7 +197,7 @@ public final class MainActivity extends Activity {
         Drawable icon = getDrawable(R.drawable.ic_phone);
         icon.setBounds(0, 0, 26, 26);
         b.setCompoundDrawables(icon, null, null, null);
-        b.setBackground(pill(PHONE_H, GLASS, GLASS_PRESSED));
+        b.setBackground(pill(PILL_H, GLASS, GLASS_PRESSED));
         b.setOnClickListener(v -> openStockApp());
         return b;
     }

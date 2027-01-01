@@ -3,6 +3,12 @@
     <string name="app_name" translatable="false">Keane</string>
     <string name="source">Bluetooth</string>
     <string name="phone">โทรศัพท์</string>
+    <string name="wifi_on">Wi-Fi เปิดอยู่ แตะเพื่อปิด</string>
+    <string name="wifi_off">Wi-Fi ปิดอยู่ แตะเพื่อเปิดไปหาปก</string>
+    <string name="wifi_done">หาปกเสร็จแล้ว ปิด Wi-Fi ให้แล้ว</string>
+    <string name="wifi_no_net">ต่อ hotspot ไม่ได้ ปิด Wi-Fi ให้แล้ว</string>
+    <string name="wifi_no_answer">ฐานข้อมูลปกไม่ตอบ ปิด Wi-Fi ให้แล้ว</string>
+    <string name="wifi_refused">จอไม่ยอมให้เปลี่ยน Wi-Fi</string>
     <string name="previous">เพลงก่อนหน้า</string>
     <string name="play_pause">เล่นหรือหยุดเพลง</string>
     <string name="next">เพลงถัดไป</string>

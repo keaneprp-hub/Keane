@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /** Finds a cover: first among those saved on the unit, then on the net. A found one is kept for next time. */
 final class Covers {
@@ -36,6 +37,8 @@ final class Covers {
     private final ConnectivityManager connectivity;
     /** Told on the main thread, and only about the song that plays. */
     private final BiConsumer<Song, Cover> onCover;
+    /** Told on the main thread after each song, with true when none is left to look for. */
+    private final Consumer<Boolean> onSettled;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable retry = this::next;
@@ -48,8 +51,9 @@ final class Covers {
     private volatile Song wanted;
     private long retryDelay = FIRST_RETRY_MS;
 
-    Covers(Context context, BiConsumer<Song, Cover> onCover) {
+    Covers(Context context, BiConsumer<Song, Cover> onCover, Consumer<Boolean> onSettled) {
         this.onCover = onCover;
+        this.onSettled = onSettled;
         folder = new File(context.getFilesDir(), "covers");
         later = new Later(new File(context.getFilesDir(), "later.txt"));
         connectivity = context.getSystemService(ConnectivityManager.class);
@@ -82,6 +86,7 @@ final class Covers {
         Song playing = wanted;
         boolean now = playing != null && playing != settled && name(playing) != null;
         Song song = now ? playing : later.next();
+        if (song == null) main.post(() -> onSettled.accept(true));
         // Those left for later wait for onAvailable().
         if (song == null || !now && connectivity.getActiveNetwork() == null) return;
         try {
@@ -94,6 +99,7 @@ final class Covers {
                     find(song);
                 }
                 later.remove(song);
+                main.post(() -> onSettled.accept(false));
                 main.post(retry);
             } catch (IOException e) {
                 Log.i(TAG, "no cover yet: " + e);
