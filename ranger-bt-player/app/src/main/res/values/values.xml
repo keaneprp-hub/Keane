@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Keane</string>
-    <string name="source">Bluetooth</string>
-    <string name="phone">โทรศัพท์</string>
     <string name="previous">เพลงก่อนหน้า</string>
     <string name="play_pause">เล่นหรือหยุดเพลง</string>
     <string name="next">เพลงถัดไป</string>

@@ -25,7 +25,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 
-/** Finds a cover: first among those saved on the unit, then in the pack, then on the net. A found one is kept for next time. */
+/**
+ * Finds a cover: first among those saved on the unit, then in the pack, then on the net. A found one is
+ * kept for next time. Until there is one, and for good when there is none, the song gets a drawn picture.
+ */
 final class Covers {
     private static final String TAG = "RangerPlayer";
     private static final int MAX_SAVED = 500;
@@ -48,6 +51,8 @@ final class Covers {
     private Song settled;
     /** The song that plays now. It always goes before those left for later. */
     private volatile Song wanted;
+    /** The song that last got a drawn picture. Worker thread only. */
+    private Song drawn;
     private long retryDelay = FIRST_RETRY_MS;
 
     Covers(Context context, BiConsumer<Song, Cover> onCover) {
@@ -83,7 +88,9 @@ final class Covers {
     /** Settles one song: the one that plays, or else one that was left for later. */
     private void work() {
         Song playing = wanted;
-        boolean now = playing != null && playing != settled && name(playing) != null;
+        boolean searchable = playing != null && name(playing) != null;
+        if (playing != null && playing.title != null && !searchable) draw(playing);
+        boolean now = searchable && playing != settled;
         Song song = now ? playing : later.next();
         // Those left for later wait for onAvailable().
         if (song == null || !now && connectivity.getActiveNetwork() == null) return;
@@ -121,11 +128,16 @@ final class Covers {
     private Cover find(Song song) throws IOException {
         String name = name(song);
         Cover saved = load(name);
-        if (saved != null || missing.contains(name)) return saved;
+        if (saved != null) return saved;
+        if (missing.contains(name)) {
+            draw(song);
+            return null;
+        }
         long start = SystemClock.elapsedRealtime();
         CoverServer.Found found = pack.find(song);
         Log.i(TAG, "pack: " + (found != null) + " in " + (SystemClock.elapsedRealtime() - start) + " ms");
         if (found == null) {
+            draw(song);
             if (connectivity.getActiveNetwork() == null) throw new IOException("no net");
             found = CoverServer.find(song);
         }
@@ -135,6 +147,12 @@ final class Covers {
         }
         save(name, found, Song.isCut(song.title));
         return load(name);
+    }
+
+    private void draw(Song song) {
+        if (song != wanted || song == drawn) return;
+        drawn = song;
+        deliver(song, cover(new DrawnCover(song).draw(), null));
     }
 
     private void deliver(Song song, Cover cover) {
@@ -159,9 +177,6 @@ final class Covers {
         if (b == null) return null;
         // The oldest use goes first when room is needed.
         file.setLastModified(System.currentTimeMillis());
-        Bitmap small = Bitmap.createScaledBitmap(b, SAMPLE, SAMPLE, true);
-        int[] pixels = new int[SAMPLE * SAMPLE];
-        small.getPixels(pixels, 0, SAMPLE, 0, 0, SAMPLE, SAMPLE);
         String full = null;
         try {
             if (title(name).exists()) {
@@ -170,9 +185,16 @@ final class Covers {
         } catch (IOException e) {
             Log.w(TAG, "title not read", e);
         }
+        return cover(b, full);
+    }
+
+    private static Cover cover(Bitmap b, String fullTitle) {
+        Bitmap small = Bitmap.createScaledBitmap(b, SAMPLE, SAMPLE, true);
+        int[] pixels = new int[SAMPLE * SAMPLE];
+        small.getPixels(pixels, 0, SAMPLE, 0, 0, SAMPLE, SAMPLE);
         Bitmap backdrop = Bitmap.createBitmap(Backdrop.of(pixels, SAMPLE), Backdrop.WIDTH, Backdrop.HEIGHT,
                 Bitmap.Config.ARGB_8888);
-        return new Cover(b, backdrop, full);
+        return new Cover(b, backdrop, fullTitle);
     }
 
     private void save(String name, CoverServer.Found found, boolean cut) throws IOException {
@@ -197,9 +219,13 @@ final class Covers {
     private static String name(Song song) {
         String t = CoverMatcher.key(song.title), a = CoverMatcher.key(song.artist);
         if (t.isEmpty() || a.isEmpty()) return null;
+        return new BigInteger(1, hash(t + "\n" + a)).toString(36);
+    }
+
+    /** 20 bytes. */
+    static byte[] hash(String s) {
         try {
-            byte[] hash = MessageDigest.getInstance("SHA-1").digest((t + "\n" + a).getBytes(StandardCharsets.UTF_8));
-            return new BigInteger(1, hash).toString(36);
+            return MessageDigest.getInstance("SHA-1").digest(s.getBytes(StandardCharsets.UTF_8));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

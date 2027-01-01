@@ -13,7 +13,9 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class PlayerTest {
     /** Exactly as shown in the car: the unit had cut both at 49 bytes, one of them in a space. */
@@ -188,6 +190,42 @@ public class PlayerTest {
         assertEquals(CoverMatcher.NO, CoverMatcher.compare(thai, "โอกาสสุดท้าย (Acoustic Version)", one("A")));
         assertEquals(CoverMatcher.NO, CoverMatcher.compare(thai, "โอกาสสุดท้าย (ภาค 2)", one("A")));
         assertEquals(CoverMatcher.NO, CoverMatcher.compare(Song.of("Stay", "A"), "Stay (Away)", one("A")));
+    }
+
+    @Test
+    public void drawnCoverBelongsToItsSong() {
+        DrawnCover c = new DrawnCover(Song.of("เก็บฉันไว้ทำไม", "Paper Planes"));
+        DrawnCover again = new DrawnCover(Song.of("เก็บฉันไว้ทำไม", "PAPER PLANES"));
+        DrawnCover other = new DrawnCover(Song.of("วาดไว้", "Paper Planes"));
+        assertEquals(looks(c), looks(again));
+        assertEquals("the artist's colours", c.colors, other.colors);
+        assertFalse(looks(c).equals(looks(other)));
+    }
+
+    @Test
+    public void drawnCoversAreNeverEmptyAndSeldomAlike() {
+        Set<String> all = new HashSet<>();
+        Set<Integer> colors = new HashSet<>();
+        for (int i = 0; i < 5000; i++) {
+            DrawnCover c = new DrawnCover(Song.of("เพลง " + i, "ศิลปิน " + i % 200));
+            int blank = 0, accents = 0;
+            for (int k = 0; k < DrawnCover.CELLS; k++) {
+                if (c.kind[k] == DrawnCover.BLANK) blank++;
+                if (c.accent[k]) accents++;
+            }
+            assertTrue(blank <= DrawnCover.MAX_BLANK);
+            assertTrue(accents > 0);
+            all.add(looks(c));
+            colors.add(c.colors);
+        }
+        assertEquals(5000, all.size());
+        assertEquals(12, colors.size());
+        // A title made of marks only is not searched for, but has a picture too.
+        assertFalse(looks(new DrawnCover(Song.of("???", "A"))).equals(looks(new DrawnCover(Song.of("!", "A")))));
+    }
+
+    private static String looks(DrawnCover c) {
+        return c.colors + Arrays.toString(c.kind) + Arrays.toString(c.turns) + Arrays.toString(c.accent);
     }
 
     @Test

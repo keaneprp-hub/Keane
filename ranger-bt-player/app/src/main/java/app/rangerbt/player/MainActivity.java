@@ -18,21 +18,20 @@ import android.widget.Toast;
 /** The single screen: the song that plays, or an invitation to play one. */
 public final class MainActivity extends Activity {
     private static final String STOCK_APP = "com.tw.bt";
-    private static final int WHITE = 0xffffffff, DIM = 0xb3ffffff, GLASS = 0x29ffffff, GLASS_PRESSED = 0x52ffffff;
+    private static final int WHITE = 0xffffffff, DIM = 0xb3ffffff, GLASS = 0x29ffffff;
 
     // Where things stand in the drawing. The cover is centred in the height; the rest follows it.
     private static final int EDGE = 56, COVER = 328;
     private static final int TEXT_X = EDGE + COVER + 48, TEXT_W = Stage.WIDTH - 40 - TEXT_X;
     /** The texts end here, measured from the cover's upper edge. */
     private static final int TEXT_H = 176;
-    private static final int KEY_W = 144, KEY_H = 120, CONNECT_H = 96, PHONE_H = 56;
+    private static final int KEY_W = 144, KEY_H = 120, CONNECT_H = 96;
 
     private PlayerApp app;
     private Typeface regular, medium;
 
     private ImageView backdrop, cover;
-    private TextView source;
-    private View phone, previous, playPause, next, connect;
+    private View previous, playPause, next, connect;
     private Marquee title, artist;
     private TextBlock waiting, help;
 
@@ -70,7 +69,7 @@ public final class MainActivity extends Activity {
         Song s = app.song;
         Cover c = app.cover;
         boolean playing = s != null;
-        for (View v : new View[]{title, artist, source, phone, previous, playPause, next}) visible(v, playing);
+        for (View v : new View[]{title, artist, previous, playPause, next}) visible(v, playing);
         for (View v : new View[]{waiting, help, connect}) visible(v, !playing);
         backdrop.setImageBitmap(c == null ? null : c.backdrop);
         if (c != null) {
@@ -78,7 +77,8 @@ public final class MainActivity extends Activity {
             cover.setImageBitmap(c.image);
         } else {
             cover.setScaleType(ImageView.ScaleType.CENTER);
-            cover.setImageResource(playing ? R.drawable.ic_note : R.drawable.ic_bluetooth);
+            // A song with a name gets its picture in a moment, so an icon would only flash up.
+            cover.setImageResource(!playing ? R.drawable.ic_bluetooth : s.title == null ? R.drawable.ic_note : 0);
         }
         if (!playing) {
             help.set(app.problem == null ? getString(R.string.waiting_help) : getString(R.string.no_link, app.problem));
@@ -129,9 +129,6 @@ public final class MainActivity extends Activity {
         cover.setElevation(12);
         cover.setContentDescription(getString(R.string.cover));
 
-        f.addView(source = label(R.string.source, 24, DIM, regular));
-        source.setGravity(Gravity.CENTER);
-        f.addView(phone = phoneButton());
         f.addView(title = new Marquee(this, TEXT_W, medium, WHITE, 1.29f, 60, 54));
         f.addView(artist = new Marquee(this, TEXT_W, regular, DIM, 1.5f, 32));
         f.addView(previous = key(R.drawable.ic_previous, R.string.previous, UnitLink.PREVIOUS));
@@ -152,12 +149,6 @@ public final class MainActivity extends Activity {
         int x = (w - Stage.WIDTH) / 2, y = (h - COVER) / 2;
         Stage.at(backdrop, 0, 0, w, h);
         Stage.at(cover, x + EDGE, y, COVER, COVER);
-        // Centred, because the unit's floating button sits in the corner.
-        Stage.at(source, x + EDGE, y - 72, COVER, 48);
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, PHONE_H, Gravity.END);
-        p.topMargin = y - 76;
-        p.rightMargin = x + 40;
-        phone.setLayoutParams(p);
         // Every text stands on the bottom of its box.
         Stage.at(title, x + TEXT_X, y, TEXT_W, TEXT_H - 52);
         Stage.at(artist, x + TEXT_X, y, TEXT_W, TEXT_H);
@@ -178,19 +169,6 @@ public final class MainActivity extends Activity {
         v.setBackground(pill(KEY_H, 0, GLASS));
         v.setOnClickListener(x -> send(command));
         return v;
-    }
-
-    private View phoneButton() {
-        TextView b = label(R.string.phone, 22, WHITE, medium);
-        b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(20, 0, 24, 0);
-        b.setCompoundDrawablePadding(12);
-        Drawable icon = getDrawable(R.drawable.ic_phone);
-        icon.setBounds(0, 0, 26, 26);
-        b.setCompoundDrawables(icon, null, null, null);
-        b.setBackground(pill(PHONE_H, GLASS, GLASS_PRESSED));
-        b.setOnClickListener(v -> openStockApp());
-        return b;
     }
 
     private TextView label(int text, int size, int color, Typeface face) {
