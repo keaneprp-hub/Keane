@@ -20,11 +20,15 @@
 
 ```bash
 python3 tools/make_pack.py artists.txt /path/to/covers
+python3 tools/pack_from_history.py takeout.zip /path/to/covers
 ./gradlew assembleDebug -PcoverPack=/path/to/covers
 ```
 
-`artists.txt` มีศิลปินบรรทัดละ 1 ชื่อ เพลงของศิลปินที่ไม่อยู่ในรายชื่อจะแสดงไอคอนโน้ต
-ห้าม commit ชุดปกและรายชื่อศิลปิน เพราะเป็นงานมีลิขสิทธิ์และข้อมูลส่วนตัวของเจ้าของ
+- `artists.txt` มีศิลปินบรรทัดละ 1 ชื่อ ได้เพลงทั้งหมดของศิลปินนั้น
+- `takeout.zip` คือประวัติ YouTube Music จาก Google Takeout (JSON) ได้เพลงที่เคยฟังจริง เพลงที่ยังไม่มีปกอยู่ใน `/path/to/covers.cache/missing.tsv` เรียงตามจำนวนครั้งที่ฟัง
+
+เพลงนอกชุดจะแสดงไอคอนโน้ต
+ห้าม commit ชุดปก รายชื่อศิลปิน และไฟล์ประวัติ เพราะเป็นงานมีลิขสิทธิ์และข้อมูลส่วนตัวของเจ้าของ
 
 ### แหล่งข้อมูล
 
@@ -77,6 +81,7 @@ repo นี้เป็นสาธารณะ ห้าม commit keystore, AP
 
 ```bash
 adb shell am broadcast -n app.rangerbt.player.mock/android.tw.john.SkipOnPhone
+adb shell "am broadcast -n app.rangerbt.player.mock/android.tw.john.SkipOnPhone --es title 'ชื่อเพลง' --es artist 'ศิลปิน'"
 ```
 
 ฟอนต์ IBM Plex Sans Thai ใช้สัญญาอนุญาต SIL OFL 1.1 (`app/src/main/assets/font_license.txt`)

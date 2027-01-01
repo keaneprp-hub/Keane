@@ -9,7 +9,7 @@ OUT_FOLDER goes into the APK with -PcoverPack=OUT_FOLDER. It holds album art, so
 import concurrent.futures, hashlib, io, json, os, re, subprocess, sys, time, unicodedata, urllib.parse
 from PIL import Image
 
-MB, CAA = 'https://musicbrainz.org/ws/2/', 'https://coverartarchive.org/release-group/'
+MB, CAA = 'https://musicbrainz.org/ws/2/', 'https://coverartarchive.org/'
 SIZE, QUALITY, PAGES = 328, 80, 5
 last = 0
 
@@ -60,14 +60,14 @@ def songs_of(artist_id):
     return songs
 
 
-def picture(group):
-    """True when the release group has a front cover. Only what the screen shows is kept."""
+def picture(group, kind='release-group'):
+    """True when the release (group) has a front cover. Only what the screen shows is kept."""
     file, none = os.path.join(out, group + '.jpg'), os.path.join(cache, group + '.none')
     if os.path.exists(file) or os.path.exists(none):
         return os.path.exists(file)
     for wait in (0, 2, 5, 10):
         time.sleep(wait)
-        code, body = curl(CAA + group + '/front-500')
+        code, body = curl(CAA + kind + '/' + group + '/front-500')
         if code == '404':
             open(none, 'w').close()
             return False
@@ -147,4 +147,5 @@ out = os.path.join(os.path.abspath(sys.argv[2]), 'pack')
 cache = os.path.abspath(sys.argv[2]) + '.cache'
 os.makedirs(out, exist_ok=True)
 os.makedirs(cache, exist_ok=True)
-main(sys.argv[1])
+if __name__ == '__main__':
+    main(sys.argv[1])

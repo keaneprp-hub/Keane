@@ -117,7 +117,10 @@ public class TWUtil {
     private static void change(int by) {
         song = (song + by + SONGS.length) % SONGS.length;
         if (mode().equals("silent")) return;
-        String title = SONGS[song][0], artist = SONGS[song][1];
+        announce(SONGS[song][0], SONGS[song][1]);
+    }
+
+    static void announce(String title, String artist) {
         CLOCK.postDelayed(() -> {
             for (TWUtil t : new HashSet<>(LIVE)) {
                 if (t.channel == 8) t.tell(55, 0, 0, new TWObject(title, artist));

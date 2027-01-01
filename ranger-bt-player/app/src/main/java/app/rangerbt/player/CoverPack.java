@@ -9,7 +9,9 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Songs and covers that came inside the app, so that the unit needs no net. tools/make_pack.py collects
@@ -20,7 +22,9 @@ final class CoverPack {
 
     private final AssetManager assets;
     /** One line per artist: the name of the file with the songs, then every name the artist goes by. */
-    private String[] artists;
+    private List<String[]> artists;
+    /** CoverMatcher.key() of those names, since a pack can hold a thousand artists. */
+    private final Map<String, String> keys = new HashMap<>();
 
     CoverPack(AssetManager assets) {
         this.assets = assets;
@@ -43,23 +47,31 @@ final class CoverPack {
     }
 
     private List<JSONArray> songsOf(String artist) throws IOException, JSONException {
-        if (artists == null) {
-            try {
-                artists = text("artists.txt").split("\n");
-            } catch (FileNotFoundException e) {
-                artists = new String[0];
-            }
-        }
+        if (artists == null) readArtists();
+        String wanted = CoverMatcher.key(artist);
         List<JSONArray> songs = new ArrayList<>();
-        for (String line : artists) {
-            String[] names = line.split("\t");
+        for (String[] names : artists) {
             for (int i = 1; i < names.length; i++) {
+                String key = keys.get(names[i]);
+                // Quick to tell, and enough for nearly all of them.
+                if (!wanted.contains(key) && !key.contains(wanted)) continue;
                 if (!CoverMatcher.sameArtist(artist, names[i])) continue;
                 songs.add(new JSONArray(text(names[0] + ".json")));
                 break;
             }
         }
         return songs;
+    }
+
+    private void readArtists() throws IOException {
+        List<String[]> all = new ArrayList<>();
+        try {
+            for (String line : text("artists.txt").split("\n")) all.add(line.split("\t"));
+        } catch (FileNotFoundException e) {
+            // Built without a pack.
+        }
+        for (String[] names : all) for (int i = 1; i < names.length; i++) keys.put(names[i], CoverMatcher.key(names[i]));
+        artists = all;
     }
 
     private String text(String file) throws IOException {
