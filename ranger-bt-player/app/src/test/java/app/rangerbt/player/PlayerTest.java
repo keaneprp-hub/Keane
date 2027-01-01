@@ -191,6 +191,23 @@ public class PlayerTest {
     }
 
     @Test
+    public void bracketCutInTheMiddleIsNoPartOfTheTitle() {
+        Song film = Song.of("นักเลงเก่า (เพลงป?", "A");
+        assertTrue(Song.isCut(film.title));
+        assertEquals(CoverMatcher.SAME, CoverMatcher.compare(film, "นักเลงเก่า", one("A")));
+        // It may have been "live" or a name: only what is known to be left out goes.
+        assertEquals(CoverMatcher.NO, CoverMatcher.compare(Song.of("รองเท้าเก่าๆ (Live Ses", "A"), "รองเท้าเก่าๆ", one("A")));
+        // A whole title keeps its bracket.
+        assertEquals(CoverMatcher.NO, CoverMatcher.compare(Song.of("Song (offic", "A"), "Song", one("A")));
+    }
+
+    @Test
+    public void anEnglishNameMakesNoOtherTitle() {
+        assertTrue(CoverMatcher.sameTitle("ชอบตัวเอง (I Like Us)", "ชอบตัวเอง"));
+        assertFalse(CoverMatcher.sameTitle("ชอบตัวเอง (Live)", "ชอบตัวเอง"));
+    }
+
+    @Test
     public void cutThaiTitleIsSearchedByItsBeginning() {
         // As shown in the car: the unit turns the broken letter into a question mark.
         Song s = heard("Tattoo Colour", "ขอให้เราทั้งคู่โ?");

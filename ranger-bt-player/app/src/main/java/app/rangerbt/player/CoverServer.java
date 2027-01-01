@@ -90,7 +90,8 @@ final class CoverServer {
 
     /**
      * Where to look for the picture. Songs with the same title win. Those with a title that is only
-     * alike count when they all agree on the rest; otherwise there is no telling which plays.
+     * alike count when they all agree on the rest; otherwise there is no telling which plays, and that
+     * only matters when they have different pictures.
      */
     static List<Release> releases(Song song, List<JSONArray> answers) throws JSONException {
         List<Release> same = new ArrayList<>(), alike = new ArrayList<>();
@@ -114,9 +115,12 @@ final class CoverServer {
                         group.getString("id"), named);
                 (match == CoverMatcher.SAME ? same : alike).add(found);
                 if (match == CoverMatcher.ALIKE) {
-                    agree &= CoverMatcher.key(alike.get(0).songTitle).equals(CoverMatcher.key(named));
+                    agree &= CoverMatcher.sameTitle(alike.get(0).songTitle, named);
                 }
             }
+        }
+        if (same.isEmpty() && !agree && alike.stream().allMatch(r -> r.group.equals(alike.get(0).group))) {
+            return Collections.singletonList(new Release(0, "", alike.get(0).group, song.title));
         }
         List<Release> best = !same.isEmpty() || !agree ? same : alike;
         best.sort(Comparator.comparing(r -> r.order));
