@@ -67,12 +67,15 @@ final class CoverMatcher {
     static int compare(Song song, String foundTitle, List<String> foundArtists) {
         String t = key(song.title), f = key(foundTitle);
         if (t.isEmpty() || f.isEmpty()) return NO;
-        boolean same = false;
-        for (String artist : foundArtists) same |= sameArtist(song.artist, artist);
-        if (!same) return NO;
-        if (t.equals(f)) return SAME;
-        if (isOpen(song.title) && f.startsWith(t)) return ALIKE;
-        return t.equals(thaiKey(foundTitle)) || f.equals(thaiKey(song.title)) ? ALIKE : NO;
+        // Most songs of a pack end here, which spares the unit the slow part.
+        if (!t.startsWith(f) && !f.startsWith(t)) return NO;
+        boolean alike = t.equals(f) || isOpen(song.title) && f.startsWith(t)
+                || t.equals(thaiKey(foundTitle)) || f.equals(thaiKey(song.title));
+        if (!alike) return NO;
+        for (String artist : foundArtists) {
+            if (sameArtist(song.artist, artist)) return t.equals(f) ? SAME : ALIKE;
+        }
+        return NO;
     }
 
     /** Whether the end is missing. When the cut fell in a part that key() leaves out, the rest is whole. */

@@ -7,6 +7,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.File;
@@ -121,8 +122,13 @@ final class Covers {
         String name = name(song);
         Cover saved = load(name);
         if (saved != null || missing.contains(name)) return saved;
+        long start = SystemClock.elapsedRealtime();
         CoverServer.Found found = pack.find(song);
-        if (found == null) found = CoverServer.find(song);
+        Log.i(TAG, "pack: " + (found != null) + " in " + (SystemClock.elapsedRealtime() - start) + " ms");
+        if (found == null) {
+            if (connectivity.getActiveNetwork() == null) throw new IOException("no net");
+            found = CoverServer.find(song);
+        }
         if (found == null) {
             missing.add(name);
             return null;
