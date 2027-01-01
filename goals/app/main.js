@@ -4,7 +4,7 @@ import * as push from './push.js';
 import { model } from './tree.js';
 import { Icon, Toasts } from './parts.js';
 import { Today } from './today.js';
-import { BigPicture, MonthView } from './goals.js';
+import { Boards, CardSheet, GoalBoard } from './goals.js';
 import { Editor } from './edit.js';
 import { Settings, usePush } from './settings.js';
 import { Name, Start } from './start.js';
@@ -31,7 +31,7 @@ function useToday(tz) {
 function useRoute() {
   const [hash, set] = useState(location.hash);
   useEffect(() => {
-    const on = () => { set(location.hash); document.querySelector('.screen')?.scrollTo(0, 0); };
+    const on = () => set(location.hash);
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
@@ -53,8 +53,10 @@ function Home({ s }) {
   if (!me.name) return html`<${Name} me=${me} />`;
 
   const common = { s, m, me, partner, label, open: (x) => setSheet({ ...x, n: Date.now() }) };
-  const close = () => setSheet(null);
-  const at = page === 'big' || page === 'goal' ? 'big' : 'today';
+  // A form opened from the back of a card returns there.
+  const close = () => setSheet((was) => (was?.back ? { ...was.back, n: Date.now() } : null));
+  const big = page === 'goal' ? m.goal(id)?.parent_id : page === 'big' && id;
+  const at = page === 'settings' ? page : page === 'big' || page === 'goal' ? 'big' : 'today';
   const ask = pushState.state === 'off' && !hushed;
   const banner = (ask || s.offline) && html`
     <section class="banner">
@@ -66,20 +68,19 @@ function Home({ s }) {
         </div>`}
     </section>`;
 
+  const tabs = [['today', '#/', 'lists', 'วันนี้'], ['big', '#/big', 'dots', 'ภาพใหญ่'], ['settings', '#/settings', 'gear', 'ตั้งค่า']];
   return html`
-    <main class="screen">
-      ${page === 'goal' ? html`<${MonthView} ...${common} id=${id} />`
-        : at === 'big' ? html`<${BigPicture} ...${common} />`
+    <main class="screen" key=${at + (big || '')}>
+      ${at === 'settings' ? html`<${Settings} ...${common} pushState=${pushState} />`
+        : big ? html`<${GoalBoard} ...${common} id=${big} focus=${page === 'goal' ? id : undefined} />`
+        : at === 'big' ? html`<${Boards} ...${common} />`
         : html`<${Today} ...${common} banner=${banner} />`}
     </main>
-    <nav class="tabs" aria-label="เมนูหลัก">
-      <a href="#/" aria-current=${at === 'today' ? 'page' : undefined}><${Icon} name="today" size=${24} />วันนี้</a>
-      <button type="button" class="fab" aria-label="เพิ่ม"
-        onClick=${() => common.open(page === 'goal' && m.goal(id) ? { kind: 'week', parent: id } : { kind: page === 'big' ? (m.bigs.length ? 'month' : 'big') : 'task' })}><${Icon} name="plus" size=${24} /></button>
-      <a href="#/big" aria-current=${at === 'big' ? 'page' : undefined}><${Icon} name="big" size=${24} />ภาพใหญ่</a>
+    <nav class="nav" aria-label="เมนูหลัก">
+      ${tabs.map(([key, href, icon, text]) => html`<a href=${href} aria-current=${at === key ? 'page' : undefined}><${Icon} name=${icon} />${text}</a>`)}
     </nav>
-    ${sheet?.kind === 'settings' && html`<${Settings} ...${common} close=${close} pushState=${pushState} />`}
-    ${sheet && sheet.kind !== 'settings' && html`<${Editor} key=${sheet.n} ...${common} draft=${sheet} close=${close} reopen=${common.open} />`}`;
+    ${sheet?.kind === 'card' ? html`<${CardSheet} key=${sheet.n} ...${common} id=${sheet.id} close=${close} />`
+      : sheet && html`<${Editor} key=${sheet.n} ...${common} draft=${sheet} close=${close} />`}`;
 }
 
 function App() {

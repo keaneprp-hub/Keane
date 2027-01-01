@@ -136,3 +136,14 @@ export function takeBack(now, was, wrote) {
     ...was.filter((r) => touched.has(r.id) && !here.has(r.id)),
   ];
 }
+
+/** Progress as a hundred places: the slot number of whoever earned each percent, 0 where nobody has yet. */
+export function hundred(value, members) {
+  const total = Math.round(value.p * 100);
+  const parts = members.map((x) => ({ slot: x.slot, raw: (value.by[x.id] || 0) * 100 })).map((x) => ({ ...x, n: Math.floor(x.raw + 1e-9) }));
+  // Hand out what rounding left over, largest remainder first.
+  let rest = total - parts.reduce((n, x) => n + x.n, 0);
+  for (const x of [...parts].sort((a, b) => (b.raw - b.n) - (a.raw - a.n))) if (rest > 0 && x.raw > 0) (x.n++, rest--);
+  const cells = parts.flatMap((x) => Array(x.n).fill(x.slot));
+  return [...cells, ...Array(100 - cells.length).fill(0)];
+}

@@ -1,11 +1,12 @@
-// Add and edit, for all four levels: ภาพใหญ่ › เดือน › สัปดาห์ › งาน.
+// The full form, for all four levels: ภาพใหญ่ › เดือน › สัปดาห์ › งาน.
 import { html, useState } from '../lib/vendor.js';
 import * as D from './dates.js';
 import { isOnce, occurrences, span } from './tree.js';
+import { bringForward } from './board.js';
 import { Choice, Icon, Sheet, failed, side, toast } from './parts.js';
+import { ALL } from './today.js';
 import * as store from './store.js';
 
-const ALL = [1, 2, 3, 4, 5, 6, 7];
 const max = (a, b) => (a > b ? a : b);
 const min = (a, b) => (a < b ? a : b);
 
@@ -24,8 +25,8 @@ function first(draft, s, m) {
   const g = draft.goal;
   const t = draft.task;
   const thisMonth = D.monthStart(s.today);
-  const title = (t || g)?.title ?? '';
-  const owner = (t || g) ? (t || g).owner_id : m.goal(draft.parent)?.owner_id ?? null;
+  const title = (t || g)?.title ?? draft.title ?? '';
+  const owner = (t || g) ? (t || g).owner_id : draft.owner !== undefined ? draft.owner : m.goal(draft.parent)?.owner_id ?? null;
   if (draft.kind === 'big') return { title, owner, period: g?.period ?? D.addMonths(thisMonth, 11) };
   if (draft.kind === 'month') {
     const parent = g?.parent_id ?? draft.parent ?? m.bigs[0]?.id;
@@ -71,9 +72,9 @@ function schedule(f, goal, today, old) {
   return { start_on: min(max(today, from), to), end_on: to, weekdays };
 }
 
-const KINDS = [['task', 'งาน'], ['week', 'สัปดาห์'], ['month', 'เดือน'], ['big', 'ภาพใหญ่']];
+const NAMES = { task: 'งาน', week: 'เป้าหมายสัปดาห์', month: 'เป้าหมายเดือน', big: 'ภาพใหญ่' };
 
-export function Editor({ draft, s, m, label, me, partner, close, reopen }) {
+export function Editor({ draft, s, m, label, me, partner, close }) {
   const { kind } = draft;
   const old = draft.task || draft.goal;
   const [f, setF] = useState(() => first(draft, s, m));
@@ -81,8 +82,6 @@ export function Editor({ draft, s, m, label, me, partner, close, reopen }) {
   const [asking, setAsking] = useState(false);
   const up = (patch) => { setProblem(''); setF({ ...f, ...patch }); };
 
-  const months = m.bigs.flatMap((b) => m.kids(b.id));
-  const missing = kind === 'month' && !m.bigs.length ? 'big' : kind === 'week' && !months.length ? (m.bigs.length ? 'month' : 'big') : null;
   const goal = m.goal(f.parent);
   const range = kind === 'task' && goal ? span(goal) : null;
 
@@ -116,9 +115,12 @@ export function Editor({ draft, s, m, label, me, partner, close, reopen }) {
     } else {
       const periods = kind === 'week' && f.fill ? openWeeks(m, f.parent, s.today).filter((w) => w >= f.period) : [f.period];
       if (!periods[0]) return setProblem('เดือนนี้ไม่เหลือสัปดาห์ให้ตั้งแล้ว');
-      work = store.saveGoals(periods.map((period) => ({
+      const rows = periods.map((period) => ({
         ...base, id: crypto.randomUUID(), level: kind, parent_id: kind === 'big' ? null : f.parent, period,
-      })));
+      }));
+      work = store.saveGoals(rows);
+      if (kind === 'big') location.hash = '#/big/' + rows[0].id;
+      if (kind === 'month') setTimeout(() => bringForward(rows[0].id), 60); // once the list is on screen
     }
     close();
     work.catch(failed);
@@ -127,19 +129,12 @@ export function Editor({ draft, s, m, label, me, partner, close, reopen }) {
   const act = (work, text) => { close(); work.then(() => toast(text), failed); };
   const running = draft.task && !isOnce(draft.task) && draft.task.start_on < s.today && (!draft.task.end_on || draft.task.end_on >= s.today);
   const under = draft.goal ? countUnder(m, draft.goal.id) : 0;
-  const title = old ? { task: 'แก้ไขงาน', week: 'แก้ไขเป้าหมายสัปดาห์', month: 'แก้ไขเป้าหมายเดือน', big: 'แก้ไขภาพใหญ่' }[kind] : 'เพิ่ม';
+  const title = (old ? 'แก้ไข' : 'เพิ่ม') + NAMES[kind];
 
   return html`
     <${Sheet} title=${title} onClose=${close}
-      footer=${!missing && !asking && html`<button type="submit" form="editor" class="btn wide">บันทึก</button>`}>
-      ${!old && html`<${Choice} name="kind" value=${kind} options=${KINDS} onPick=${(k) => reopen({ kind: k, parent: k === 'week' && goal?.level === 'month' ? goal.id : undefined })} />`}
-
-      ${missing ? html`
-        <div class="empty small">
-          <p>${missing === 'big' ? 'ตั้งภาพใหญ่ก่อนหนึ่งเรื่อง แล้วค่อยแบ่งลงมา' : 'ตั้งเป้าหมายเดือนก่อน แล้วค่อยแบ่งเป็นสัปดาห์'}</p>
-          <button type="button" class="btn" onClick=${() => reopen({ kind: missing })}>${missing === 'big' ? 'ตั้งภาพใหญ่' : 'ตั้งเป้าหมายเดือน'}</button>
-        </div>`
-      : asking ? html`
+      footer=${!asking && html`<button type="submit" form="editor" class="btn wide">บันทึก</button>`}>
+      ${asking ? html`
         <div class="ask">
           ${draft.task ? html`
             <p>${running ? `“${old.title}” เป็นงานที่ทำซ้ำ อยากให้จบแบบไหน` : `ลบ “${old.title}” ใช่ไหม`}</p>
@@ -147,7 +142,7 @@ export function Editor({ draft, s, m, label, me, partner, close, reopen }) {
             <button type="button" class="btn wide danger" onClick=${() => act(store.removeTask(old.id), 'ลบแล้ว')}>${running ? 'ลบทั้งหมดรวมประวัติ' : 'ลบ'}</button>`
           : html`
             <p>ลบ “${old.title}” ใช่ไหม<small>${under ? `อีก ${under} รายการข้างใต้จะหายไปด้วย และ` : 'ลบแล้ว'}กู้คืนไม่ได้</small></p>
-            <button type="button" class="btn wide danger" onClick=${() => { location.hash = '#/big'; act(store.removeGoal(old.id), 'ลบแล้ว'); }}>ลบ</button>`}
+            <button type="button" class="btn wide danger" onClick=${() => { if (kind === 'big') location.hash = '#/big'; act(store.removeGoal(old.id), 'ลบแล้ว'); }}>ลบ</button>`}
           <button type="button" class="btn wide ghost" onClick=${() => setAsking(false)}>ไม่ลบ</button>
         </div>`
       : html`
@@ -166,7 +161,8 @@ export function Editor({ draft, s, m, label, me, partner, close, reopen }) {
             <${Choice} legend="เมื่อไร" name="when" value=${f.when} onPick=${(when) => up({ when })}
               options=${[['once', 'วันเดียว'], ['daily', 'ทุกวัน'], ['days', 'เลือกวัน']]} />
             ${f.when === 'once' && html`
-              <label class="field"><span>วันที่</span><input type="date" value=${f.date} min=${range?.[0]} max=${range?.[1]} onInput=${(e) => up({ date: e.currentTarget.value })} /></label>`}
+              <label class="field"><span>วันที่</span><input type="date" value=${f.date} min=${range?.[0]} max=${range?.[1]} onInput=${(e) => up({ date: e.currentTarget.value })} />
+                ${draft.task && html`<span class="hint">หรือกดค้างที่การ์ด แล้วลากไปวันอื่น</span>`}</label>`}
             ${f.when === 'days' && html`
               <fieldset class="field"><legend>วันที่ทำ</legend><div class="seg seven">
                 ${D.DAYS.map((d, i) => html`<label class="opt"><input type="checkbox" checked=${f.days.includes(i + 1)} aria-label=${D.DAY_NAMES[i]}

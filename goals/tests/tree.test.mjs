@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as D from '../app/dates.js';
-import { key, model, occurs, takeBack } from '../app/tree.js';
+import { hundred, key, model, occurs, takeBack } from '../app/tree.js';
 
 let n = 0;
 const task = (o) => ({ id: 't' + ++n, goal_id: null, owner_id: null, end_on: null, weekdays: [1, 2, 3, 4, 5, 6, 7], remind_at: null, created_at: String(n).padStart(4, '0'), title: 'x', ...o });
@@ -106,4 +106,14 @@ test('a refused write takes back its own rows and nothing else', () => {
   assert.deepEqual(takeBack([a2, b, later], [a, b], [a2, b]), [a, b, later]);
   // removed b and c
   assert.deepEqual(takeBack([a, later], [a, b, c], [a]), [a, later, b, c]);
+});
+
+test('a hundred magnets always match the percentage and who did it', () => {
+  const pair = [{ id: 'a', slot: 1 }, { id: 'b', slot: 2 }];
+  const n = (p, by) => { const c = hundred({ p, by }, pair); return [c.length, c.filter((x) => x === 1).length, c.filter((x) => x === 2).length]; };
+  assert.deepEqual(n(0, {}), [100, 0, 0]);
+  assert.deepEqual(n(1, { a: 1 }), [100, 100, 0]);
+  assert.deepEqual(n(1, { a: 1 / 3, b: 2 / 3 }), [100, 33, 67]);
+  assert.deepEqual(n(0.1, { a: 0.055, b: 0.045 }), [100, 6, 4]);
+  for (let i = 1; i <= 60; i++) { const a = i / 97; const b = i / 211; const [, x, y] = n(a + b, { a, b }); assert.equal(x + y, Math.round((a + b) * 100)); }
 });

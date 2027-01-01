@@ -1,157 +1,200 @@
+// ภาพใหญ่ as boards: a list for every month, a card for every week or routine.
 import { html, useState } from '../lib/vendor.js';
 import * as D from './dates.js';
-import { isOnce, occurrences, span } from './tree.js';
-import { Bar, Icon, Tick, Who, failed, pct, side } from './parts.js';
+import { hundred, occurrences, span } from './tree.js';
+import { Lanes, bringForward } from './board.js';
+import { Bar, Icon, Sheet, Slot, Strip, failed, pct, side } from './parts.js';
 import { repeatText } from './today.js';
 import * as store from './store.js';
 
 const finish = (g, me) =>
   store.editGoal(g.id, g.done_at ? { done_at: null, done_by: null } : { done_at: new Date().toISOString(), done_by: me.id }).catch(failed);
 
-function BigCard({ g, s, m, label, open, startOpen }) {
-  const [shown, setShown] = useState(startOpen);
-  const months = m.kids(g.id);
-  const v = m.progress(g);
+/** The cover: a hundred places, one magnet for every percent, in the colour of whoever got it there. */
+function Cover({ value, members, label }) {
+  const cells = hundred(value, members);
+  const said = members.filter((x) => value.by[x.id]).map((x) => `${label(x.id)} ${Math.round(value.by[x.id] * 100)}%`).join(' ');
   return html`
-    <section class="card">
-      <div class="card-head">
+    <span class="cover" role="img" aria-label=${`ทำแล้ว ${pct(value)} ${said}`}>
+      ${cells.map((slot) => html`<i class=${slot ? 'p' + slot : ''}></i>`)}
+    </span>`;
+}
+
+export function Boards({ s, m, label, open }) {
+  return html`
+    <div class="page">
+      <header class="bar-top">
         <div class="grow">
-          <h2>${g.title}</h2>
-          <p class="sub">ภายใน ${D.fmtMonth(g.period, true)}</p>
+          <h1>ภาพใหญ่</h1>
+          <p>${m.bigs.length ? 'แม่เหล็กหนึ่งเม็ดคือ 1% ที่ทำไปแล้ว' : 'เรื่องที่อยากไปถึงด้วยกัน'}</p>
         </div>
-        <button type="button" class="icon-btn" aria-label=${'แก้ไข ' + g.title} onClick=${() => open({ kind: 'big', goal: g })}><${Icon} name="pen" size=${18} /></button>
+      </header>
+      <div class="tiles">
+        ${m.bigs.map((g) => {
+          const v = m.progress(g);
+          return html`
+            <a class="tile" key=${g.id} href=${'#/big/' + g.id}>
+              <${Cover} value=${v} members=${s.members} label=${label} />
+              <span class="tile-text">
+                <span class="grow">
+                  <${Strip} members=${s.members} id=${g.owner_id} />
+                  <strong>${g.title}</strong>
+                  <span class="meta">ภายใน ${D.fmtMonth(g.period, true)}</span>
+                </span>
+                <b>${pct(v)}</b>
+              </span>
+            </a>`;
+        })}
+        ${!m.bigs.length && html`
+          <div class="tile">
+            <${Cover} value=${{ p: 0, by: {} }} members=${s.members} label=${label} />
+            <p class="tile-text">ตั้งเรื่องใหญ่ก่อนหนึ่งเรื่อง แล้วค่อยแบ่งเป็นเดือน สัปดาห์ และงานรายวัน ทำไปเท่าไร แม่เหล็กของแต่ละคนจะขึ้นบนปกนี้</p>
+          </div>`}
+        <button type="button" class="tile-add" onClick=${() => open({ kind: 'big' })}><${Icon} name="plus" />เพิ่มภาพใหญ่</button>
       </div>
-      <div class="meter"><${Bar} value=${v} members=${s.members} /><b>${pct(v)}</b></div>
-      <div class="card-line">
-        <${Who} members=${s.members} id=${g.owner_id} label=${label} />
-        <button type="button" class="link" aria-expanded=${shown ? 'true' : 'false'} onClick=${() => setShown(!shown)}>
-          ${months.length ? `${months.length} เป้าหมายรายเดือน` : 'แบ่งเป็นรายเดือน'}
-          <span class="turn ${shown ? 'up' : ''}"><${Icon} name="down" size=${18} /></span>
-        </button>
-      </div>
-      ${shown && html`
-        <ul class="sub-list">
-          ${months.map((k) => {
-            const kv = m.progress(k);
-            return html`
-              <li key=${k.id}><a href=${'#/goal/' + k.id}>
-                <span class="grow"><span class="month">${D.fmtMonth(k.period)}</span> ${k.title}<${Bar} value=${kv} members=${s.members} /></span>
-                <span class="num">${pct(kv)}</span><${Icon} name="right" size=${18} />
-              </a></li>`;
-          })}
-          <li><button type="button" class="add" onClick=${() => open({ kind: 'month', parent: g.id })}><${Icon} name="plus" size=${18} />เพิ่มเป้าหมายเดือน</button></li>
-        </ul>`}
-    </section>`;
+    </div>`;
 }
 
-export function BigPicture({ s, m, label, open }) {
+/** Every planned day of some tasks as small magnets: who did it, or nobody yet. */
+function Spots({ tasks, from, to, s, m }) {
+  const all = tasks.flatMap((t) => occurrences(t, from, to).map((d) => ({ d, by: m.doneOn(t, d)?.done_by }))).sort((a, b) => a.d.localeCompare(b.d));
+  if (!all.length) return null;
+  const done = all.filter((x) => x.by).length;
   return html`
-    <header class="page-head">
-      <div>
-        <p class="sub">${m.bigs.length ? `${m.bigs.length} เป้าหมายหลัก` : 'สิ่งที่อยากไปถึงด้วยกัน'}</p>
-        <h1>ภาพใหญ่</h1>
-      </div>
-      ${m.bigs.length > 0 && html`<button type="button" class="link" onClick=${() => open({ kind: 'big' })}>เพิ่ม</button>`}
-    </header>
-    ${m.bigs.length
-      ? html`<div class="stack">${m.bigs.map((g, i) => html`<${BigCard} key=${g.id} ...${{ g, s, m, label, open }} startOpen=${i === 0 || !m.kids(g.id).length} />`)}</div>`
-      : html`
-        <section class="empty">
-          <p>ตั้งเรื่องใหญ่ก่อนสักเรื่อง แล้วค่อยแบ่งเป็นเดือน สัปดาห์ และงานรายวัน</p>
-          <button type="button" class="btn" onClick=${() => open({ kind: 'big' })}>ตั้งเป้าหมายแรก</button>
-        </section>`}`;
+    <span class="meta"><span class="at"><${Icon} name="tasks" size=${16} />${done}/${all.length}</span>
+      ${all.length <= 14 && html`<span class="spots">${all.map((x) => html`<i class=${x.by ? side(s.members, x.by) : ''}></i>`)}</span>`}</span>`;
 }
 
-/** One task under a goal, with a mark for every day it is planned. */
-function Plan({ t, from, to, s, m, open }) {
-  const days = occurrences(t, from, to);
-  const owner = side(s.members, t.owner_id);
-  const short = days.length <= 7;
-  const done = days.filter((d) => m.doneOn(t, d)).length;
-  return html`
-    <li><button type="button" class="plan" onClick=${() => open({ kind: 'task', task: t })}>
-      <span class="grow"><span class="dot ${owner}"></span>${t.title}${!short && html`<small>${repeatText(t)}</small>`}</span>
-      ${short
-        ? html`<span class="marks">${days.map((d) => {
-            const c = m.doneOn(t, d);
-            return html`<span class="mark ${c ? 'on ' + side(s.members, c.done_by) : ''}" role="img"
-              aria-label=${D.fmtFull(d) + (c ? ' เสร็จแล้ว' : ' ยังไม่เสร็จ')}>${D.DAYS[D.weekday(d) - 1]}</span>`;
-          })}</span>`
-        : html`<span class="num">${done}/${days.length}</span>`}
-    </button></li>`;
-}
-
-function WeekCard({ w, s, m, me, label, open, startOpen }) {
-  const [shown, setShown] = useState(startOpen);
-  const v = m.progress(w);
-  const current = w.period === D.monday(s.today);
-  const tasks = m.tasksOf(w.id);
+function WeekCard({ w, s, m, me, open }) {
   const [from, to] = span(w);
+  const leaf = m.isLeaf(w);
   return html`
-    <section class="card tight ${current ? 'current' : ''}">
-      <div class="week-row">
-        ${m.isLeaf(w) && html`<${Tick} on=${!!w.done_at} owner=${side(s.members, w.owner_id)} title=${w.title} onTick=${() => finish(w, me)} />`}
-        <button type="button" class="grow plain" aria-expanded=${shown ? 'true' : 'false'} onClick=${() => setShown(!shown)}>
-          <span class="sub">${D.fmtWeek(w.period)}${current && ' · สัปดาห์นี้'}</span>
-          <span class="week-title">${w.title}</span>
-        </button>
-        <span class="num">${pct(v)}</span>
-        <span class="turn ${shown ? 'up' : ''}"><${Icon} name="down" size=${18} /></span>
-      </div>
-      ${shown && html`
-        <${Bar} value=${v} members=${s.members} />
-        <ul class="sub-list">
-          ${tasks.map((t) => html`<${Plan} key=${t.id} ...${{ t, from, to, s, m, open }} />`)}
-          <li class="two">
-            ${to >= s.today && html`<button type="button" class="add" onClick=${() => open({ kind: 'task', parent: w.id })}><${Icon} name="plus" size=${18} />เพิ่มงาน</button>`}
-            <button type="button" class="add" onClick=${() => open({ kind: 'week', goal: w })}><${Icon} name="pen" size=${16} />แก้ไข</button>
-          </li>
-        </ul>`}
+    <li class="card ${w.done_at || m.progress(w).p === 1 ? 'done' : ''}">
+      <button type="button" class="card-main" onClick=${() => open({ kind: 'card', id: w.id })}>
+        <${Strip} members=${s.members} id=${w.owner_id} />
+        <span class="meta top">${D.fmtWeek(w.period)}${w.period === D.monday(s.today) && html` <b>สัปดาห์นี้</b>`}</span>
+        <span class="card-title">${w.title}</span>
+        <${Spots} tasks=${m.tasksOf(w.id)} ...${{ from, to, s, m }} />
+      </button>
+      ${leaf && html`<${Slot} by=${w.done_at && side(s.members, w.done_by)} owner=${side(s.members, w.owner_id)} title=${w.title} onTick=${() => finish(w, me)} />`}
+    </li>`;
+}
+
+function MonthList({ g, s, m, me, open }) {
+  const [from, to] = span(g);
+  const v = m.progress(g);
+  const leaf = m.isLeaf(g);
+  const live = to >= s.today;
+  return html`
+    <section class="lane" data-lane=${g.id} aria-label=${g.title}>
+      <header class="lane-head two-line">
+        <span class="grow"><span class="meta">${D.fmtMonth(g.period, true)}</span><h2>${g.title}</h2></span>
+        <b>${pct(v)}</b>
+        <button type="button" class="icon-btn" aria-label=${'แก้ไข ' + g.title} onClick=${() => open({ kind: 'month', goal: g })}><${Icon} name="pen" /></button>
+      </header>
+      <${Bar} value=${v} members=${s.members} />
+      <ul class="cards">
+        ${m.tasksOf(g.id).map((t) => html`
+          <li class="card" key=${t.id}>
+            <button type="button" class="card-main" onClick=${() => open({ kind: 'task', task: t })}>
+              <${Strip} members=${s.members} id=${t.owner_id} />
+              <span class="meta top"><span class="at"><${Icon} name="repeat" size=${16} />${repeatText(t) || D.fmtFull(t.start_on)}</span></span>
+              <span class="card-title">${t.title}</span>
+              <${Spots} tasks=${[t]} ...${{ from, to, s, m }} />
+            </button>
+          </li>`)}
+        ${m.kids(g.id).map((w) => html`<${WeekCard} key=${w.id} ...${{ w, s, m, me, open }} />`)}
+        ${leaf && html`
+          <li class="none">แบ่งเป็นสัปดาห์หรือเพิ่มงานประจำ แล้วเปอร์เซ็นต์จะขยับตามที่ทำ
+            <button type="button" class="link" onClick=${() => finish(g, me)}>${g.done_at ? 'ยังไม่เสร็จ' : 'ทำสำเร็จแล้ว'}</button></li>`}
+      </ul>
+      ${live && html`
+        <div class="add-two">
+          <button type="button" class="add" onClick=${() => open({ kind: 'week', parent: g.id })}><${Icon} name="plus" />สัปดาห์</button>
+          <button type="button" class="add" onClick=${() => open({ kind: 'task', parent: g.id })}><${Icon} name="plus" />งานประจำ</button>
+        </div>`}
     </section>`;
 }
 
-export function MonthView({ id, s, m, me, label, open }) {
+/** One big goal. `focus` is a month to start on; otherwise the first one still running. */
+export function GoalBoard({ id, focus, ...common }) {
+  const { s, m, open } = common;
   const g = m.goal(id);
-  if (!g) return html`<section class="empty"><p>ไม่พบเป้าหมายนี้ อาจถูกลบไปแล้ว</p><a class="btn" href="#/big">กลับไปภาพใหญ่</a></section>`;
+  const months = g ? m.kids(id) : [];
+  const [at, setAt] = useState(() => focus ?? (months.find((x) => span(x)[1] >= s.today) ?? months.at(-1))?.id);
+  if (!g) return html`<div class="page"><section class="blank"><p>ไม่พบเป้าหมายนี้ อาจถูกลบไปแล้ว</p><a class="btn" href="#/big">กลับไปภาพใหญ่</a></section></div>`;
   const v = m.progress(g);
-  const weeks = m.kids(g.id);
-  const routines = m.tasksOf(g.id);
-  const [from, to] = span(g);
-  const thisWeek = D.monday(s.today);
+  const addMonth = () => open({ kind: 'month', parent: id });
+  const here = months.some((x) => x.id === at) ? at : months[0]?.id;
   return html`
-    <a class="back" href="#/big"><${Icon} name="left" />${m.goal(g.parent_id)?.title}</a>
-    <header class="page-head slim">
-      <div class="grow">
-        <p class="sub">เป้าหมายรายเดือน · ${D.fmtMonth(g.period, true)}</p>
-        <h1>${g.title}</h1>
+    <div class="board">
+      <header class="bar-top">
+        <a class="icon-btn back" href="#/big" aria-label="กลับไปภาพใหญ่"><${Icon} name="left" /></a>
+        <div class="grow">
+          <h1>${g.title}</h1>
+          <p>ภายใน ${D.fmtMonth(g.period, true)} · ทำแล้ว ${pct(v)}</p>
+        </div>
+        <button type="button" class="icon-btn" aria-label=${'แก้ไข ' + g.title} onClick=${() => open({ kind: 'big', goal: g })}><${Icon} name="pen" /></button>
+      </header>
+      ${months.length > 1 && html`
+        <nav class="tabs-top" aria-label="เดือน">
+          ${months.map((x) => html`
+            <button type="button" key=${x.id} class="tab" aria-current=${x.id === here ? 'true' : undefined}
+              aria-label=${`${D.fmtMonth(x.period, true)} ${x.title}`} onClick=${() => { setAt(x.id); bringForward(x.id); }}>
+              <span>${D.fmtMonth(x.period)} <b>${pct(m.progress(x))}</b></span><small>${x.title}</small>
+            </button>`)}
+        </nav>`}
+      <${Lanes} at=${here} onAt=${setAt}>
+        ${months.map((x) => html`<${MonthList} key=${x.id} ...${common} g=${x} />`)}
+        ${months.length
+          ? html`<button type="button" class="lane-end" onClick=${addMonth}><${Icon} name="plus" />เพิ่มเป้าหมายเดือน</button>`
+          : html`
+            <section class="lane">
+              <p class="none">แบ่งเรื่องนี้เป็นเดือนก่อน หนึ่งเดือนคือหนึ่งลิสต์ ข้างในมีการ์ดของแต่ละสัปดาห์</p>
+              <button type="button" class="add" onClick=${addMonth}><${Icon} name="plus" />เพิ่มเป้าหมายเดือน</button>
+            </section>`}
+      <//>
+    </div>`;
+}
+
+/** The back of a week card: its tasks, with a place for a magnet on every day. */
+export function CardSheet({ id, s, m, me, label, open, close }) {
+  const w = m.goal(id);
+  if (!w) return null;
+  const [from, to] = span(w);
+  const v = m.progress(w);
+  const back = { kind: 'card', id };
+  const tasks = m.tasksOf(id);
+  return html`
+    <${Sheet} title=${w.title} onClose=${close}>
+      <div class="sheet-meta">
+        <${Strip} members=${s.members} id=${w.owner_id}>${w.owner_id ? label(w.owner_id) : 'ทั้งคู่'}<//>
+        <span class="grow">${D.fmtWeek(w.period)}</span><b>${pct(v)}</b>
       </div>
-      <button type="button" class="icon-btn" aria-label="แก้ไขเป้าหมาย" onClick=${() => open({ kind: 'month', goal: g })}><${Icon} name="pen" size=${18} /></button>
-    </header>
-    <div class="meter top"><${Who} members=${s.members} id=${g.owner_id} label=${label} /><${Bar} value=${v} members=${s.members} /><b>${pct(v)}</b></div>
-
-    ${m.isLeaf(g) && html`
-      <section class="empty small">
-        <p>แบ่งเป็นรายสัปดาห์หรือเพิ่มงานประจำ แล้วเปอร์เซ็นต์จะขยับเองตามที่ติ๊ก</p>
-        <button type="button" class="link" onClick=${() => finish(g, me)}>${g.done_at ? 'ยังไม่เสร็จ' : 'ทำสำเร็จแล้ว'}</button>
-      </section>`}
-
-    ${routines.length > 0 && html`
-      <section class="group">
-        <h2>งานของเดือนนี้</h2>
-        <div class="card tight"><ul class="sub-list flush">
-          ${routines.map((t) => html`<${Plan} key=${t.id} ...${{ t, from, to, s, m, open }} />`)}
-        </ul></div>
-      </section>`}
-
-    ${weeks.length > 0 && html`
-      <section class="group">
-        <h2>รายสัปดาห์</h2>
-        <div class="stack close">${weeks.map((w) => html`<${WeekCard} key=${w.id} ...${{ w, s, m, me, label, open }} startOpen=${w.period === thisWeek} />`)}</div>
-      </section>`}
-
-    ${to >= s.today && html`
-      <div class="pair">
-        <button type="button" class="btn ghost" onClick=${() => open({ kind: 'week', parent: g.id })}><${Icon} name="plus" size=${18} />สัปดาห์</button>
-        <button type="button" class="btn ghost" onClick=${() => open({ kind: 'task', parent: g.id })}><${Icon} name="plus" size=${18} />งานประจำ</button>
-      </div>`}`;
+      <${Bar} value=${v} members=${s.members} />
+      <ul class="checklist">
+        ${tasks.map((t) => {
+          const mine = !t.owner_id || t.owner_id === me.id;
+          const owner = side(s.members, t.owner_id);
+          return html`
+            <li key=${t.id}>
+              <button type="button" class="check-head" onClick=${() => open({ kind: 'task', task: t, back })}>
+                <${Strip} members=${s.members} id=${t.owner_id} /><span class="grow">${t.title}</span><${Icon} name="pen" size=${16} />
+              </button>
+              <div class="slots">
+                ${occurrences(t, from, to).map((d) => {
+                  const c = m.doneOn(t, d);
+                  return html`<${Slot} key=${d} by=${c && side(s.members, c.done_by)} owner=${owner} text=${D.DAYS[D.weekday(d) - 1]}
+                    title=${`${t.title} ${D.fmtFull(d)}`} onTick=${mine && d <= s.today ? () => store.tick(t, d).catch(failed) : null} />`;
+                })}
+              </div>
+            </li>`;
+        })}
+        ${!tasks.length && html`<li class="none">ยังไม่มีงาน จะติ๊กทั้งการ์ดเลยก็ได้ หรือเพิ่มงานเป็นรายวัน</li>`}
+      </ul>
+      <div class="two">
+        ${to >= s.today && html`<button type="button" class="btn ghost" onClick=${() => open({ kind: 'task', parent: id, back })}><${Icon} name="plus" />เพิ่มงาน</button>`}
+        <button type="button" class="btn ghost" onClick=${() => open({ kind: 'week', goal: w, back })}><${Icon} name="pen" />แก้ไขการ์ด</button>
+      </div>
+    <//>`;
 }

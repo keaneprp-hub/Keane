@@ -1,5 +1,5 @@
 import { html, useEffect, useState } from '../lib/vendor.js';
-import { Icon, Sheet, Switch, failed, side, toast } from './parts.js';
+import { Icon, Switch, failed, side, toast } from './parts.js';
 import * as push from './push.js';
 import * as store from './store.js';
 
@@ -25,7 +25,7 @@ const WHY = {
 const Time = ({ label, value, onPick }) => html`
   <input type="time" class="time" aria-label=${label} value=${value.slice(0, 5)} onChange=${(e) => e.currentTarget.value && onPick(e.currentTarget.value)} />`;
 
-export function Settings({ s, me, partner, label, close, pushState }) {
+export function Settings({ s, me, partner, label, pushState }) {
   const [name, setName] = useState(me.name);
   const [code, setCode] = useState(null);
   const [leaving, setLeaving] = useState(false);
@@ -42,13 +42,17 @@ export function Settings({ s, me, partner, label, close, pushState }) {
   };
 
   return html`
-    <${Sheet} title="ตั้งค่า" onClose=${close}>
-      <label class="field"><span><span class="dot ${side(s.members, me.id)}"></span> ชื่อที่ ${them} จะเห็น</span>
-        <input type="text" maxlength="30" value=${name} onInput=${(e) => setName(e.currentTarget.value)}
-          onBlur=${() => name.trim() && name.trim() !== me.name && save({ name: name.trim() })} /></label>
+    <div class="page">
+      <header class="bar-top"><div class="grow"><h1>ตั้งค่า</h1><p>ของเครื่องนี้และของเราสองคน</p></div></header>
+      <section class="panel">
+        <label class="field"><span>ชื่อที่ ${them} จะเห็น</span>
+          <input type="text" maxlength="30" value=${name} onInput=${(e) => setName(e.currentTarget.value)}
+            onBlur=${() => name.trim() && name.trim() !== me.name && save({ name: name.trim() })} /></label>
+        <p class="hint"><i class="strip ${side(s.members, me.id)}"></i>สีแม่เหล็กของคุณ</p>
+      </section>
 
-      <section class="block">
-        <h3>แจ้งเตือนเครื่องนี้</h3>
+      <section class="panel">
+        <h2>แจ้งเตือนเครื่องนี้</h2>
         ${on
           ? html`<div class="two"><button type="button" class="btn ghost" onClick=${() => push.test().then(() => toast('ส่งแล้ว รอสักครู่'), failed)}>ลองส่ง</button>
               <button type="button" class="btn ghost" onClick=${pushState.turnOff}>ปิด</button></div>`
@@ -57,8 +61,8 @@ export function Settings({ s, me, partner, label, close, pushState }) {
             : html`<button type="button" class="btn wide" onClick=${pushState.turnOn}>เปิดแจ้งเตือน</button>`}
       </section>
 
-      <section class="block">
-        <h3>เตือนเรื่องอะไรบ้าง</h3>
+      <section class="panel">
+        <h2>เตือนเรื่องอะไรบ้าง</h2>
         <${Switch} label=${`เมื่อ ${them} ทำเสร็จ`} checked=${me.notify_done} onChange=${(v) => save({ notify_done: v })} />
         <div class="with-time">
           <${Switch} label="เช้า" note="วันนี้มีอะไรบ้าง" checked=${me.morning_on} onChange=${(v) => save({ morning_on: v })} />
@@ -70,8 +74,8 @@ export function Settings({ s, me, partner, label, close, pushState }) {
         </div>
       </section>
 
-      <section class="block">
-        <h3>เครื่องของเรา</h3>
+      <section class="panel">
+        <h2>เครื่องของเรา</h2>
         <p class="hint">${!partner.user_id ? `${them} ยังไม่ได้เชื่อมเครื่อง สร้างรหัสแล้วส่งให้ได้เลย`
           : s.devices[partner.id] ? `${them} เปิดแจ้งเตือนแล้ว` : `${them} เชื่อมเครื่องแล้ว แต่ยังไม่ได้เปิดแจ้งเตือน`}</p>
         ${code && html`
@@ -87,9 +91,9 @@ export function Settings({ s, me, partner, label, close, pushState }) {
       </section>
 
       ${leaving
-        ? html`<div class="ask"><p>ออกแล้วต้องใช้รหัสใหม่เพื่อกลับเข้ามา ข้อมูลยังอยู่ครบ</p>
+        ? html`<div class="panel ask"><p>ออกแล้วต้องใช้รหัสใหม่เพื่อกลับเข้ามา ข้อมูลยังอยู่ครบ</p>
             <button type="button" class="btn wide danger" onClick=${async () => { await push.disable().catch(() => {}); store.unlink(); }}>ออกจากเครื่องนี้</button>
             <button type="button" class="btn wide ghost" onClick=${() => setLeaving(false)}>อยู่ต่อ</button></div>`
         : html`<button type="button" class="link danger" onClick=${() => setLeaving(true)}>ออกจากเครื่องนี้</button>`}
-    <//>`;
+    </div>`;
 }

@@ -1,8 +1,8 @@
 // Bump VERSION whenever a file in the list changes; phones pick it up on the next open.
-const VERSION = '1';
+const VERSION = '2';
 const SHELL = [
   './', 'styles.css', 'manifest.webmanifest', 'lib/vendor.js',
-  'app/main.js', 'app/store.js', 'app/push.js', 'app/dates.js', 'app/tree.js', 'app/parts.js',
+  'app/main.js', 'app/store.js', 'app/push.js', 'app/dates.js', 'app/tree.js', 'app/parts.js', 'app/board.js',
   'app/today.js', 'app/goals.js', 'app/edit.js', 'app/settings.js', 'app/start.js',
   'lib/fonts/plex-thai-400.woff2', 'lib/fonts/plex-thai-500.woff2', 'lib/fonts/plex-thai-600.woff2',
   'lib/fonts/plex-latin-400.woff2', 'lib/fonts/plex-latin-500.woff2', 'lib/fonts/plex-latin-600.woff2',

@@ -1,6 +1,6 @@
 // First open on a phone: put it on the Home Screen, enter the code, say a name.
 import { html, useEffect, useState } from '../lib/vendor.js';
-import { Disc, Icon } from './parts.js';
+import { Icon, Slot, Strip } from './parts.js';
 import * as push from './push.js';
 import * as store from './store.js';
 
@@ -11,9 +11,18 @@ window.addEventListener('beforeinstallprompt', (e) => {
   window.dispatchEvent(new Event('can-install'));
 });
 
+const PAIR = [{ id: 1, slot: 1 }, { id: 2, slot: 2 }];
+/** What the app is, shown: cards on the door, and the magnet of whoever did it. */
+const Door = () => html`
+  <ul class="door" aria-hidden="true">
+    ${[['รดน้ำต้นไม้', null, 'p2'], ['วิ่ง 5 กม.', 1, 'p1'], ['จองที่พักสิ้นเดือน', null, null]].map(([title, who, by]) => html`
+      <li class="card ${by ? 'done' : ''}"><span class="card-main"><${Strip} members=${PAIR} id=${who} /><span class="card-title">${title}</span></span>
+        <${Slot} by=${by} owner=${who ? 'p' + who : 'both'} title=${title} /></li>`)}
+  </ul>`;
+
 const Cover = ({ title, children }) => html`
   <main class="start">
-    <${Disc} a=${0.62} b=${0.8} size=${120} />
+    <${Door} />
     <h1>${title}</h1>
     ${children}
   </main>`;
@@ -82,7 +91,8 @@ export function Name({ me }) {
   const save = (e) => { e.preventDefault(); if (name.trim()) store.editMe({ name: name.trim() }).catch(() => {}); };
   return html`
     <${Cover} title="ให้เรียกคุณว่าอะไร">
-      <p>ชื่อนี้จะขึ้นในแจ้งเตือนของอีกคน และ <span class="dot p${me.slot}"></span> คือสีของคุณ</p>
+      <p>ชื่อนี้จะขึ้นในแจ้งเตือนของอีกคน</p>
+      <p class="hint"><i class="strip p${me.slot}"></i>สีแม่เหล็กของคุณ</p>
       <form onSubmit=${save}>
         <input type="text" maxlength="30" aria-label="ชื่อ" placeholder="ชื่อเล่น" value=${name} onInput=${(e) => setName(e.currentTarget.value)} />
         <button type="submit" class="btn wide">เริ่มเลย</button>
